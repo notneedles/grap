@@ -1,0 +1,10 @@
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "link-arg=-fuse-ld=mold"]
+
+[profile.dev.package.askama_derive]
+opt-level = 3
+
+[env]
+SURREALDB_ENDPOINT="rocksdb://yebase"
+JWT_SECRET_KEY="testjwtpwd"
+PORT="8080"
