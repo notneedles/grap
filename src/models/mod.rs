@@ -3,6 +3,7 @@ pub mod time;
 pub mod user;
 
 use serde::{Deserialize, Serialize};
+use surrealdb::sql::Thing;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Response<T> {
@@ -13,7 +14,7 @@ pub struct Response<T> {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Claims {
-    pub sub: String,
+    pub sub: Thing,
     pub username: String,
     pub exp: usize,
 }

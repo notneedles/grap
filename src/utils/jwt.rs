@@ -1,19 +1,16 @@
 use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
+use surrealdb::sql::Thing;
 
-use crate::{
-    models::{
-        time::{Timestamp, XType},
-        Claims,
-    },
-    Error,
-};
+use crate::{models::Claims, Error};
 
-pub fn create(user_id: &str, username: &str, secret_key: &str) -> Result<String, Error> {
-    let now = Timestamp::now();
-    let exp = now.add(15, XType::Day);
-
+pub fn create(
+    user_id: Thing,
+    username: &str,
+    secret_key: &str,
+    exp: usize,
+) -> Result<String, Error> {
     let claims = Claims {
-        sub: user_id.to_string(),
+        sub: user_id,
         username: username.to_string(),
         exp,
     };
@@ -25,7 +22,7 @@ pub fn create(user_id: &str, username: &str, secret_key: &str) -> Result<String,
     )?)
 }
 
-pub fn validate(token: &str, secret_key: &str) -> Result<Claims, Error> {
+pub fn verify(token: &str, secret_key: &str) -> Result<Claims, Error> {
     let token_data = decode::<Claims>(
         token,
         &DecodingKey::from_secret(secret_key.as_ref()),

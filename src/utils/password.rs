@@ -5,7 +5,7 @@ use argon2::{
 
 use crate::Error;
 
-pub async fn verify(hashed_password: &str, input_password: &str) -> Result<(), Error> {
+pub fn verify(hashed_password: &str, input_password: &str) -> Result<(), Error> {
     let parsed_hash = PasswordHash::new(hashed_password)?;
 
     Argon2::default().verify_password(input_password.as_bytes(), &parsed_hash)?;
@@ -13,7 +13,7 @@ pub async fn verify(hashed_password: &str, input_password: &str) -> Result<(), E
     Ok(())
 }
 
-pub async fn hash(password: &str) -> Result<String, Error> {
+pub fn hash(password: &str) -> Result<String, Error> {
     let argon2 = Argon2::default();
     let salt = SaltString::generate(&mut OsRng);
 

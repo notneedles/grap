@@ -14,8 +14,6 @@ use tracing::info;
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
 pub type Database = Arc<Surreal<Any>>;
 
-pub const SESSION_COOKIE_NAME: &str = "session_id";
-
 #[tokio::main]
 async fn main() -> Result<(), Error> {
     tracing_subscriber::fmt()

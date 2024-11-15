@@ -5,6 +5,6 @@ rustflags = ["-C", "link-arg=-fuse-ld=mold"]
 opt-level = 3
 
 [env]
-SURREALDB_ENDPOINT="rocksdb://yebase"
+SURREALDB_ENDPOINT="rocksdb://grapbase"
 JWT_SECRET_KEY="testjwtpwd"
 PORT="8080"

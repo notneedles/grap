@@ -13,7 +13,9 @@ use crate::models::{QueryServerDir, Response};
 
 pub mod auth;
 pub mod pages;
+pub mod token;
 
+#[axum::debug_handler]
 pub async fn ping() -> impl IntoResponse {
     Json(Response {
         success: true,
@@ -22,12 +24,13 @@ pub async fn ping() -> impl IntoResponse {
     })
 }
 
+#[axum::debug_handler]
 pub async fn serve_static(
     Query(q): Query<QueryServerDir>,
 ) -> Result<response::Response, (StatusCode, String)> {
-    debug!("/assets?path={}", q.path);
+    debug!("/public?path={}", q.path);
 
-    let path = StdPath::new("assets").join(q.path); // Construct the full path to the asset
+    let path = StdPath::new("public").join(q.path); // Construct the full path to the asset
     let mut file = match File::open(&path).await {
         Ok(file) => file,
         Err(_) => {
