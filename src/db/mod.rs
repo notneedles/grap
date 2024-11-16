@@ -1,3 +1,5 @@
+pub mod user;
+
 use crate::{Database, Error};
 
 use std::sync::Arc;

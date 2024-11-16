@@ -1,0 +1,19 @@
+{% extends  "layout/base.html" %}
+
+{% block content %}
+<div class="rounded-md bg-card backdrop-blur-md text-primary">
+  <form class="rounded-md p-6 w-fit mx-auto">
+    <div>
+      <h1>Sign In</h1>
+      <h2>Connect to your account.</h2>
+    </div>
+    <div class="mt-6 flex gap-2 flex-wrap">
+      <input class="rounded-md bg-background px-3 py-2 focus:outline focus:outline-accent" type="email" name="email" placeholder="Email address" required>
+      <input class="rounded-md bg-background px-3 py-2 focus:outline focus:outline-accent" type="password" name="password" placeholder="Password" required>
+    </div>
+    <div class="mt-6">
+      <input class="cursor-pointer rounded-md bg-background hover:bg-accent px-3 py-2 transition-colors duration-200" type="submit" name="submit" value="Submit">
+    </div>
+  </form>
+</div>          
+{% endblock %}

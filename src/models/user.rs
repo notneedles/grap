@@ -2,8 +2,9 @@ use serde::{Deserialize, Serialize};
 use surrealdb::sql::{Id, Thing};
 
 use super::time::Timestamp;
+use crate::{Database, Error};
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct User {
     pub id: Thing,
     pub username: String,
@@ -28,10 +29,22 @@ impl User {
             last_login: None,
         }
     }
+
+    pub async fn create(self, db: &Database) -> Result<(), Error> {
+        let _: Option<Self> = db.create("users").content(self).await?;
+        Ok(())
+    }
 }
 
 #[derive(Serialize, Deserialize)]
 pub struct Credentials {
+    pub email: String,
+    pub password: String,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct RegisterBody {
+    pub username: String,
     pub email: String,
     pub password: String,
 }

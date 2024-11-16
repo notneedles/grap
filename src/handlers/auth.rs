@@ -1,26 +1,26 @@
-use axum::{http::StatusCode, response::IntoResponse, Extension, Json};
+use axum::{
+    http::StatusCode,
+    response::{IntoResponse, Redirect},
+    Extension, Json,
+};
 use axum_extra::extract::{cookie::Cookie, CookieJar};
 use std::env;
 use time::Duration;
 use tracing::error;
 
 use crate::{
+    db::user::get_user_by_email,
     models::{
         time::{Timestamp, XType},
-        user::{Credentials, User},
+        user::{Credentials, RegisterBody, User},
         Response,
     },
-    utils::{jwt, password::verify},
-    Database, Error,
+    utils::{
+        jwt,
+        password::{self, verify},
+    },
+    Database,
 };
-
-use super::token::refresh;
-
-async fn get_user_by_email(db: &Database, email: String) -> Result<Option<User>, Error> {
-    let query = "SELECT * FROM users WHERE email=$email";
-    let user: Option<User> = db.query(query).bind(("email", email)).await?.take(0)?;
-    Ok(user)
-}
 
 #[axum::debug_handler]
 pub async fn login(
@@ -28,7 +28,7 @@ pub async fn login(
     jar: CookieJar,
     Json(payload): Json<Credentials>,
 ) -> impl IntoResponse {
-    let user = match get_user_by_email(&db, payload.email).await {
+    let user = match get_user_by_email(&db, &payload.email).await {
         Ok(result) => match result {
             Some(user) => user,
             None => {
@@ -96,7 +96,73 @@ pub async fn login(
         .max_age(Duration::days(30))
         .path("/");
 
-    refresh(jar.add(refresh_cookie), Extension(db))
-        .await
-        .into_response()
+    let updated_jar = jar.add(refresh_cookie);
+
+    (updated_jar, Redirect::to("/")).into_response()
+}
+
+pub async fn register(
+    Extension(db): Extension<Database>,
+    jar: CookieJar,
+    Json(payload): Json<RegisterBody>,
+) -> impl IntoResponse {
+    match get_user_by_email(&db, &payload.email).await {
+        Ok(Some(_)) => (
+            StatusCode::BAD_REQUEST,
+            Json(Response {
+                success: false,
+                data: (),
+                message: "Your email adress is already used".to_string(),
+            }),
+        )
+            .into_response(),
+        Ok(None) => {
+            let hashed_password = match password::hash(&payload.password) {
+                Ok(hash) => hash,
+                Err(e) => {
+                    error!("Hash password error: {e}");
+                    return (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        Json(Response {
+                            success: false,
+                            data: (),
+                            message: "Could not create your account, retry later".to_string(),
+                        }),
+                    )
+                        .into_response();
+                }
+            };
+
+            let user = User::new(payload.username, payload.email, hashed_password);
+
+            if let Err(e) = user.create(&db).await {
+                error!("User create error: {e}");
+
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(Response {
+                        success: false,
+                        data: (),
+                        message: "Could not create your account, retry later".to_string(),
+                    }),
+                )
+                    .into_response();
+            }
+
+            (jar, Redirect::to("/login")).into_response()
+        }
+        Err(e) => {
+            error!("Get user by email error: {e}");
+
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(Response {
+                    success: false,
+                    data: (),
+                    message: "Retry later".to_string(),
+                }),
+            )
+                .into_response()
+        }
+    }
 }

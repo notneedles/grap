@@ -1,39 +1,40 @@
 use axum::{
+    middleware,
     routing::{get, post},
     Extension, Router,
 };
 use std::sync::Arc;
 use surrealdb::{engine::any::Any, Surreal};
 
-use crate::handlers::{auth, pages, ping, serve_static, token};
+use crate::{
+    handlers::{
+        auth,
+        pages::{self},
+        ping, serve_static,
+    },
+    middlewares::auth as check_auth,
+};
 
 pub fn main(db: Arc<Surreal<Any>>) -> Router {
     Router::new()
-        .nest("/", templates_index())
-        .nest("/api", api())
+        .nest(
+            "/dashboard",
+            dashboard().layer(middleware::from_fn(check_auth)),
+        )
+        .nest("/", router())
         .nest_service("/public", get(serve_static))
+        .fallback(pages::notfound)
         .layer(Extension(db))
 }
 
-pub fn templates_index() -> Router {
+pub fn dashboard() -> Router {
+    Router::new().route("/", get(pages::home_dashboard))
+}
+
+pub fn router() -> Router {
     Router::new()
         .route("/", get(pages::home))
-        .route("/login", get(pages::login))
-        .route("/register", get(pages::register))
-}
-
-pub fn api() -> Router {
-    Router::new()
         .route("/ping", get(ping))
-        .nest("/auth", auth())
-}
-
-pub fn auth() -> Router {
-    Router::new()
-        .route("/login", post(auth::login))
-        .nest("/token", auth_token())
-}
-
-pub fn auth_token() -> Router {
-    Router::new().route("/refresh", post(token::refresh))
+        .route("/login", get(pages::login).post(auth::login))
+        .route("/register", get(pages::register).post(auth::register))
 }

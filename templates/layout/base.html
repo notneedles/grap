@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+
+  <head>
+    <!-- meta -->
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Goal Routine And Progress, the best habit tracker.">
+    <meta property="og:title" content="{{ title }} - G.R.A.P.">
+    <meta property="og:description" content="Goal Routine And Progress, the best habit tracker.">
+    <!-- link -->
+    <link rel="stylesheet" href="/public/?path=css/main.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+    <link rel="icon" type="image/x-icon" href="/public/?path=favicon.ico" aria-label="G.R.A.P. favicon">
+    <title>{{ title }} - G.R.A.P.</title>
+  </head>
+
+  <body class="bg-background text-primary" hx-boost="true">
+    {% include "layout/sidebar.html" %}
+
+    <main class="w-5/6 float-right">
+      <div aria-label="Top bar" class="bg-background flex items-center justify-between w-full sticky h-24 top-0 p-6"> 
+      </div>
+      <div class="px-6">
+        {% block content %}{% endblock content %}
+      </div>
+    </main>
+
+  </body>
+
+</html>

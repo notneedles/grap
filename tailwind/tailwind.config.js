@@ -1,6 +1,6 @@
 // tailwind.config.js
 module.exports = {
-  content: ["./templates/**/*.html"],
+  content: ["../templates/**/*.{html,js}"],
   theme: {
     extend: {
       colors: {

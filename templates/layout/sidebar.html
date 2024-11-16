@@ -1,0 +1,53 @@
+<nav aria-label="Main Navigation" class="px-4 pb-6 select-none bg-card text-primary fixed top-0 left-0 w-1/6 h-full">  
+  <div class="h-24 flex items-center">
+    <div class="relative w-full">
+      <label class="cursor-text text-secondary absolute ml-3 top-[50%] translate-y-[-50%]" for="search">
+        <i class="bi bi-search"></i>
+      </label>
+      <input type="text" name="search" id="search" placeholder="Search" class="placeholder-secondary w-full pl-9 pr-3 py-2 bg-background text-primary rounded-md focus:outline focus:outline-accent">
+    </div>
+  </div>
+  <ul>  
+    <li>
+      <a class="group flex items-center h-10 px-3 rounded-md hover:text-primary hover:bg-accent transition-colors duration-200" href="/today">
+        <i class="bi bi-star text-lg mr-3 text-accent group-hover:text-primary"></i>
+        <span>Today</span>
+      </a>
+    </li>
+    <li>
+      <a class="group flex items-center h-10 px-3 rounded-md hover:text-primary hover:bg-accent transition-colors duration-200" href="/scheduled">
+        <span class="mr-3 relative flex items-center justify-center">
+        <i class="bi bi-calendar3 text-lg mr-3 text-accent group-hover:text-primary"></i>
+        <span>Scheduled</span>
+      </a>
+    </li>
+    <li>
+      <a class="group flex items-center h-10 px-3 rounded-md hover:text-primary hover:bg-accent transition-colors duration-200" href="/completed">
+        <i class="bi bi-inbox text-lg mr-3 text-accent group-hover:text-primary"></i>
+        <span>All</span>
+      </a>
+    </li>
+    <li>
+      <a class="group flex items-center h-10 px-3 rounded-md hover:text-primary hover:bg-accent transition-colors duration-200" href="/completed">
+        <i class="bi bi-check2 text-lg mr-3 text-accent group-hover:text-primary"></i>
+        <span>Completed</span>
+      </a>
+    </li>
+  </ul>
+
+  <!-- My lists -->
+  <ul class="mt-6">
+    <div class="flex items-center justify-between">
+      <h2 class="ml-3 capitalize tracking-wide text-xs font-semibold text-secondary cursor-default">My Lists</h2>
+      <button class="text-2xl text-primary hover:text-accent">
+        <i class="bi bi-plus-circle-dotted"></i>
+      </button>
+    </div>
+    <li>
+      <a class="group flex items-center h-10 px-3 rounded-md hover:text-primary hover:bg-accent transition-colors duration-200" href="/completed">
+        <i class="bi bi-list-ul text-lg mr-3 text-accent group-hover:text-primary"></i>
+        <span>Goals</span>
+      </a>
+    </li>
+  </ul>
+</nav>
