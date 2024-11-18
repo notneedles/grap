@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use surrealdb::sql::{Id, Thing};
 
 use super::time::Timestamp;
-use crate::{Database, Error};
+use crate::{config::table::USERS, Database, Error};
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct User {
@@ -20,7 +20,7 @@ impl User {
         let now = Timestamp::now().now as i64;
 
         Self {
-            id: Thing::from(("users", Id::uuid())),
+            id: Thing::from((USERS, Id::uuid())),
             username,
             email,
             password,

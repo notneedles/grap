@@ -15,6 +15,14 @@ use tracing::info;
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
 pub type Database = Arc<Surreal<Any>>;
 
+pub mod config {
+    pub mod table {
+        pub const USERS: &str = "users";
+        pub const GOALS: &str = "goals";
+        pub const SESSIONS: &str = "sessions";
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Error> {
     tracing_subscriber::fmt()

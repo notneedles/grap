@@ -2,7 +2,7 @@ use std::env;
 use tracing::error;
 
 use crate::{
-    db::user::get_user_by_claims,
+    db::user::get_user_by_id,
     models::{
         time::{Timestamp, XType},
         user::User,
@@ -22,7 +22,7 @@ pub async fn verify_token(token: &str, db: &Database) -> Result<User, Error> {
         }
     };
 
-    let user = match get_user_by_claims(db, &claims).await {
+    let user = match get_user_by_id(db, claims.sub).await {
         Ok(Some(user)) => user,
         Ok(None) => return Err("Account not found".into()),
         Err(e) => {
@@ -46,7 +46,7 @@ pub async fn create_access_token(refresh_token: &str, db: &Database) -> Result<S
     };
 
     let now = Timestamp::now();
-    let exp = now.add(30, XType::Day);
+    let exp = now.add(15, XType::Minute);
 
     let access_token = match jwt::create(user.id, &user.username, secret_key, exp) {
         Ok(token) => token,

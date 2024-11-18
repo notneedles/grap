@@ -2,6 +2,7 @@ pub struct Timestamp {
     pub now: usize,
 }
 
+#[allow(unused)]
 pub enum XType {
     Millisecond,
     Minute,

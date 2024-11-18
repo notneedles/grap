@@ -98,7 +98,7 @@ pub async fn login(
 
     let updated_jar = jar.add(refresh_cookie);
 
-    (updated_jar, Redirect::to("/")).into_response()
+    (updated_jar, Redirect::to("/dashboard")).into_response()
 }
 
 pub async fn register(

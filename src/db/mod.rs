@@ -6,8 +6,8 @@ use std::sync::Arc;
 use surrealdb::Surreal;
 use tracing::info;
 
-const NS: &str = "yespace";
-const NDB: &str = "yebase_main";
+const NS: &str = "grapspace";
+const NDB: &str = "grapbase_main";
 
 pub async fn connect(address: &str) -> Result<Database, Error> {
     let db: Database = Arc::new(Surreal::init());

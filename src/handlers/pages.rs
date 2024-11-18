@@ -6,6 +6,7 @@ use crate::models::templates::{Home, HomeDashboard, Login, NotFound, Register};
 pub async fn home() -> impl IntoResponse {
     Home {
         title: String::from("Home"),
+        from_protected: false,
     }
 }
 
@@ -13,6 +14,7 @@ pub async fn home() -> impl IntoResponse {
 pub async fn login() -> impl IntoResponse {
     Login {
         title: String::from("Sign In"),
+        from_protected: false,
     }
 }
 
@@ -20,6 +22,7 @@ pub async fn login() -> impl IntoResponse {
 pub async fn register() -> impl IntoResponse {
     Register {
         title: String::from("Sign Up"),
+        from_protected: false,
     }
 }
 
@@ -27,6 +30,7 @@ pub async fn register() -> impl IntoResponse {
 pub async fn notfound() -> impl IntoResponse {
     NotFound {
         title: String::from("404 Not Found"),
+        from_protected: false,
     }
 }
 
@@ -34,5 +38,6 @@ pub async fn notfound() -> impl IntoResponse {
 pub async fn home_dashboard() -> impl IntoResponse {
     HomeDashboard {
         title: String::from("Home"),
+        from_protected: true,
     }
 }
