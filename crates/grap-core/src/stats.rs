@@ -1,11 +1,11 @@
 //! Streaks and completion rates.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use chrono::{Days, NaiveDate, Weekday};
 
 use crate::error::Result;
-use crate::habit::Habit;
+use crate::habit::{Habit, HabitId};
 use crate::schedule::{Schedule, week_start};
 use crate::store::Store;
 
@@ -141,12 +141,40 @@ impl Store {
         let done: BTreeSet<NaiveDate> = self.check_in_dates(habit.id)?.into_iter().collect();
         Ok(habit_stats(habit, &done, today, first_day_of_week))
     }
+
+    /// The stats of every habit, archived ones included, as of `today`.
+    /// Reads all check-ins in one query instead of one per habit.
+    pub fn all_habit_stats(
+        &self,
+        today: NaiveDate,
+        first_day_of_week: Weekday,
+    ) -> Result<HashMap<HabitId, HabitStats>> {
+        let mut done: HashMap<HabitId, BTreeSet<NaiveDate>> = HashMap::new();
+        let mut statement = self
+            .conn
+            .prepare_cached("SELECT habit_id, date FROM check_ins")?;
+        let mut rows = statement.query([])?;
+        while let Some(row) = rows.next()? {
+            done.entry(HabitId(row.get(0)?))
+                .or_default()
+                .insert(row.get(1)?);
+        }
+        let none = BTreeSet::new();
+        Ok(self
+            .habits(true)?
+            .iter()
+            .map(|habit| {
+                let done = done.get(&habit.id).unwrap_or(&none);
+                (habit.id, habit_stats(habit, done, today, first_day_of_week))
+            })
+            .collect())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::habit::HabitId;
+    use crate::habit::HabitDraft;
     use crate::schedule::WeekdaySet;
 
     // 2026-12-07 is a Monday.
@@ -258,5 +286,28 @@ mod tests {
         let s = store.habit_stats(&added, d(11), Weekday::Mon).unwrap();
         assert_eq!(s.current_streak, 2);
         assert_eq!(s.total_done, 2);
+    }
+
+    #[test]
+    fn all_habit_stats_matches_one_by_one() {
+        let store = Store::open_in_memory().unwrap();
+        let read = store.add_habit(&HabitDraft::new("Read", d(1))).unwrap();
+        let mut draft = HabitDraft::new("Gym", d(1));
+        draft.schedule = Schedule::TimesPerWeek { times: 2 };
+        let gym = store.add_habit(&draft).unwrap();
+        let idle = store.add_habit(&HabitDraft::new("Idle", d(1))).unwrap();
+        store.set_habit_archived(idle.id, true).unwrap();
+        for day in [8, 9, 10] {
+            store.set_done(read.id, d(day), true).unwrap();
+        }
+        store.set_done(gym.id, d(8), true).unwrap();
+
+        let all = store.all_habit_stats(d(10), Weekday::Mon).unwrap();
+        assert_eq!(all.len(), 3);
+        for habit in [&read, &gym, &idle] {
+            let one = store.habit_stats(habit, d(10), Weekday::Mon).unwrap();
+            assert_eq!(all[&habit.id], one, "{}", habit.name);
+        }
+        assert_eq!(all[&read.id].current_streak, 3);
     }
 }
