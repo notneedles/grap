@@ -161,6 +161,7 @@ mod tests {
             description: String::new(),
             schedule,
             start_date: start,
+            reminder: None,
             created_at: chrono::Utc::now(),
             archived: false,
         }

@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, NaiveTime, Timelike, Utc};
 use rusqlite::{OptionalExtension, Row, params};
 
 use crate::error::{Error, Result};
@@ -22,6 +22,8 @@ pub struct Habit {
     pub schedule: Schedule,
     /// The first day the habit counts.
     pub start_date: NaiveDate,
+    /// When to send a reminder on days it's due, in local time.
+    pub reminder: Option<NaiveTime>,
     pub created_at: DateTime<Utc>,
     /// Archived habits are hidden from the daily view but keep their history.
     pub archived: bool,
@@ -34,6 +36,7 @@ pub struct HabitDraft {
     pub description: String,
     pub schedule: Schedule,
     pub start_date: NaiveDate,
+    pub reminder: Option<NaiveTime>,
 }
 
 impl HabitDraft {
@@ -43,6 +46,7 @@ impl HabitDraft {
             description: String::new(),
             schedule: Schedule::default(),
             start_date,
+            reminder: None,
         }
     }
 
@@ -67,6 +71,10 @@ impl HabitDraft {
         Ok(Self {
             name: name.to_owned(),
             description: self.description.trim().to_owned(),
+            // Reminders go off on the minute.
+            reminder: self.reminder.map(|time| {
+                NaiveTime::from_hms_opt(time.hour(), time.minute(), 0).expect("a valid time")
+            }),
             ..self.clone()
         })
     }
@@ -79,11 +87,13 @@ impl From<&Habit> for HabitDraft {
             description: habit.description.clone(),
             schedule: habit.schedule,
             start_date: habit.start_date,
+            reminder: habit.reminder,
         }
     }
 }
 
-const HABIT_COLUMNS: &str = "id, name, description, schedule, start_date, created_at, archived";
+const HABIT_COLUMNS: &str =
+    "id, name, description, schedule, start_date, created_at, archived, reminder";
 
 fn habit_from_row(row: &Row<'_>) -> rusqlite::Result<Habit> {
     let schedule: String = row.get(3)?;
@@ -98,6 +108,7 @@ fn habit_from_row(row: &Row<'_>) -> rusqlite::Result<Habit> {
         start_date: row.get(4)?,
         created_at: row.get(5)?,
         archived: row.get(6)?,
+        reminder: row.get(7)?,
     })
 }
 
@@ -111,14 +122,15 @@ impl Store {
         let draft = draft.validated()?;
         let created_at = Utc::now();
         self.conn.execute(
-            "INSERT INTO habits (name, description, schedule, start_date, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
+            "INSERT INTO habits (name, description, schedule, start_date, created_at, reminder)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![
                 draft.name,
                 draft.description,
                 schedule_json(&draft.schedule),
                 draft.start_date,
                 created_at,
+                draft.reminder,
             ],
         )?;
         self.habit(HabitId(self.conn.last_insert_rowid()))
@@ -128,7 +140,8 @@ impl Store {
     pub fn update_habit(&self, id: HabitId, draft: &HabitDraft) -> Result<Habit> {
         let draft = draft.validated()?;
         let changed = self.conn.execute(
-            "UPDATE habits SET name = ?2, description = ?3, schedule = ?4, start_date = ?5
+            "UPDATE habits
+             SET name = ?2, description = ?3, schedule = ?4, start_date = ?5, reminder = ?6
              WHERE id = ?1",
             params![
                 id.0,
@@ -136,6 +149,7 @@ impl Store {
                 draft.description,
                 schedule_json(&draft.schedule),
                 draft.start_date,
+                draft.reminder,
             ],
         )?;
         if changed == 0 {

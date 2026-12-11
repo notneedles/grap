@@ -13,6 +13,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/001_habits.sql"),
     include_str!("migrations/002_goals.sql"),
     include_str!("migrations/003_settings.sql"),
+    include_str!("migrations/004_reminders.sql"),
 ];
 
 /// A handle to the local database.
