@@ -18,8 +18,12 @@ impl TodayView {
     pub fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Cx<'_>) {
         let date = cx.today - Days::new(self.days_back);
 
+        let list = cx.picked_list();
         ui.horizontal(|ui| {
             ui.heading(day_title(date, cx.today));
+            if let Some(list) = &list {
+                ui.label(egui::RichText::new(format!("· {}", list.name)).weak());
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let at_today = self.days_back == 0;
                 if ui
@@ -39,9 +43,10 @@ impl TodayView {
         });
 
         let first_day = cx.settings.first_day_of_week;
-        let Some(items) = cx.load(|store| store.day(date, first_day)) else {
+        let Some(mut items) = cx.load(|store| store.day(date, first_day)) else {
             return;
         };
+        items.retain(|item| cx.in_list(&item.habit));
 
         let done = items.iter().filter(|item| item.done).count();
         ui.label(egui::RichText::new(progress_summary(done, items.len())).weak());
@@ -50,11 +55,11 @@ impl TodayView {
         if items.is_empty() {
             let has_habits = cx
                 .load(|store| store.habits(false))
-                .is_some_and(|habits| !habits.is_empty());
-            let hint = if has_habits {
-                "Nothing is due on this day."
-            } else {
-                "No habits yet. Add some on the Habits screen."
+                .is_some_and(|habits| habits.iter().any(|habit| cx.in_list(habit)));
+            let hint = match (has_habits, &list) {
+                (true, _) => "Nothing is due on this day.",
+                (false, None) => "No habits yet. Add some on the Habits screen.",
+                (false, Some(_)) => "This list has no habits yet. Add some on the Habits screen.",
             };
             ui.label(egui::RichText::new(hint).weak());
             return;

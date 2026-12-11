@@ -1,9 +1,9 @@
 use eframe::egui;
-use grap_core::{Settings, Store};
+use grap_core::{ListId, Settings, Store};
 
 use crate::views::{
-    Cx, goals::GoalsView, habits::HabitsView, progress::ProgressView, settings::SettingsView,
-    today::TodayView,
+    Cx, goals::GoalsView, habits::HabitsView, lists::ListsSidebar, progress::ProgressView,
+    settings::SettingsView, today::TodayView,
 };
 
 /// The screens reachable from the sidebar.
@@ -38,7 +38,10 @@ pub struct GrapApp {
     settings: Settings,
     /// The text in the sidebar's search box.
     search: String,
+    /// The list picked in the sidebar; `None` shows all habits.
+    list: Option<ListId>,
     notice: Option<String>,
+    lists: ListsSidebar,
     habits: HabitsView,
     today: TodayView,
     goals: GoalsView,
@@ -64,7 +67,9 @@ impl GrapApp {
             store,
             settings,
             search: String::new(),
+            list: None,
             notice,
+            lists: ListsSidebar::default(),
             habits: HabitsView::default(),
             today: TodayView::default(),
             goals: GoalsView::default(),
@@ -89,6 +94,20 @@ impl GrapApp {
 
         for view in View::MAIN {
             self.nav_button(ui, view);
+        }
+
+        if let Ok(store) = &self.store {
+            ui.add_space(12.0);
+            // Leave room for Settings below, however many lists there are.
+            egui::ScrollArea::vertical()
+                .max_height((ui.available_height() - 48.0).max(0.0))
+                .show(ui, |ui| {
+                    let picked = self.lists.ui(ui, store, &mut self.list, &mut self.notice);
+                    // Lists group habits, so picking one shows habits.
+                    if picked && !matches!(self.view, View::Today | View::Habits) {
+                        self.view = View::Habits;
+                    }
+                });
         }
 
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
@@ -169,6 +188,7 @@ impl eframe::App for GrapApp {
                 today: chrono::Local::now().date_naive(),
                 settings: &mut self.settings,
                 search: &self.search,
+                list: self.list,
                 notice: &mut self.notice,
             };
             match self.view {
