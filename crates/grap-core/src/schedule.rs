@@ -157,6 +157,19 @@ pub const WEEK: [Weekday; 7] = [
     Weekday::Sun,
 ];
 
+/// The English name of `day`, such as "Monday".
+pub fn full_name(day: Weekday) -> &'static str {
+    match day {
+        Weekday::Mon => "Monday",
+        Weekday::Tue => "Tuesday",
+        Weekday::Wed => "Wednesday",
+        Weekday::Thu => "Thursday",
+        Weekday::Fri => "Friday",
+        Weekday::Sat => "Saturday",
+        Weekday::Sun => "Sunday",
+    }
+}
+
 /// A three-letter English name for `day`, such as "Mon".
 pub fn short_name(day: Weekday) -> &'static str {
     match day {

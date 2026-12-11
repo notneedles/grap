@@ -6,7 +6,6 @@ use grap_core::DaySummary;
 use grap_core::schedule::{short_name, week_start};
 
 use super::Cx;
-use super::today::FIRST_DAY_OF_WEEK;
 use crate::widgets::streak_text;
 
 /// How many weeks the calendar shows, the current one included.
@@ -24,10 +23,9 @@ impl ProgressView {
         ui.heading("Progress");
         ui.add_space(8.0);
 
-        let today = cx.today;
-        let first = calendar_start(today, CALENDAR_WEEKS, FIRST_DAY_OF_WEEK);
-        let Some(days) = cx.load(|store| store.daily_summaries(first, today, FIRST_DAY_OF_WEEK))
-        else {
+        let (today, first_day) = (cx.today, cx.settings.first_day_of_week);
+        let first = calendar_start(today, CALENDAR_WEEKS, first_day);
+        let Some(days) = cx.load(|store| store.daily_summaries(first, today, first_day)) else {
             return;
         };
 
@@ -215,7 +213,7 @@ fn habit_table(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
 
     ui.label(egui::RichText::new("Habits").strong());
     ui.add_space(4.0);
-    let today = cx.today;
+    let (today, first_day) = (cx.today, cx.settings.first_day_of_week);
     egui::Grid::new("habit_stats")
         .num_columns(5)
         .striped(true)
@@ -227,8 +225,7 @@ fn habit_table(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
             ui.end_row();
 
             for habit in &habits {
-                let Some(stats) =
-                    cx.load(|store| store.habit_stats(habit, today, FIRST_DAY_OF_WEEK))
+                let Some(stats) = cx.load(|store| store.habit_stats(habit, today, first_day))
                 else {
                     return;
                 };

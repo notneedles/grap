@@ -3,16 +3,19 @@
 pub mod goals;
 pub mod habits;
 pub mod progress;
+pub mod settings;
 pub mod today;
 
 use chrono::NaiveDate;
-use grap_core::Store;
+use grap_core::{Settings, Store};
 
 /// What every screen needs while drawing a frame.
 pub struct Cx<'a> {
     pub store: &'a Store,
     /// The user's local date.
     pub today: NaiveDate,
+    /// The user's settings, as saved. The Settings screen changes them.
+    pub settings: &'a mut Settings,
     /// A message shown at the bottom of the window, such as a failed save.
     pub notice: &'a mut Option<String>,
 }
