@@ -104,9 +104,8 @@ fn item_row(ui: &mut egui::Ui, cx: &mut Cx<'_>, item: &DayItem, date: NaiveDate)
                 if let Some((done, wanted)) = item.week_progress {
                     details.push_str(&format!(" · {done} of {wanted} this week"));
                 }
-                let (today, first_day) = (cx.today, cx.settings.first_day_of_week);
                 let streak = cx
-                    .load(|store| store.habit_stats(&item.habit, today, first_day))
+                    .stats(item.habit.id)
                     .and_then(|stats| streak_text(&stats));
                 if let Some(streak) = streak {
                     details.push_str(&format!(" · {streak}"));

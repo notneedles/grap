@@ -25,7 +25,7 @@ impl ProgressView {
 
         let (today, first_day) = (cx.today, cx.settings.first_day_of_week);
         let first = calendar_start(today, CALENDAR_WEEKS, first_day);
-        let Some(days) = cx.load(|store| store.daily_summaries(first, today, first_day)) else {
+        let Some(days) = cx.summaries(first) else {
             return;
         };
 
@@ -213,7 +213,6 @@ fn habit_table(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
 
     ui.label(egui::RichText::new("Habits").strong());
     ui.add_space(4.0);
-    let (today, first_day) = (cx.today, cx.settings.first_day_of_week);
     egui::Grid::new("habit_stats")
         .num_columns(5)
         .striped(true)
@@ -225,8 +224,7 @@ fn habit_table(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
             ui.end_row();
 
             for habit in &habits {
-                let Some(stats) = cx.load(|store| store.habit_stats(habit, today, first_day))
-                else {
+                let Some(stats) = cx.stats(habit.id) else {
                     return;
                 };
                 ui.label(&habit.name);
