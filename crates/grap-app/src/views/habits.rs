@@ -57,7 +57,12 @@ impl HabitsView {
 
         egui::ScrollArea::vertical().show(ui, |ui| {
             if active.is_empty() {
-                ui.label(egui::RichText::new("No habits yet. Add one with \"New habit\".").weak());
+                let hint = if archived.is_empty() {
+                    "No habits yet. Add one with \"New habit\"."
+                } else {
+                    "No active habits. Add one, or restore an archived one."
+                };
+                ui.label(egui::RichText::new(hint).weak());
             }
             for habit in &active {
                 self.habit_row(ui, cx, habit);
@@ -218,9 +223,10 @@ impl HabitsView {
             ui.label("Its whole history is deleted too. This can't be undone.");
             ui.add_space(12.0);
             ui.horizontal(|ui| {
-                let delete = egui::Button::new(
-                    egui::RichText::new("Delete").color(ui.visuals().error_fg_color),
-                );
+                // White on the error color reads well in both light and dark themes.
+                let delete =
+                    egui::Button::new(egui::RichText::new("Delete").color(egui::Color32::WHITE))
+                        .fill(ui.visuals().error_fg_color);
                 if ui.add(delete).clicked() {
                     Some(true)
                 } else if ui.button("Cancel").clicked() {
