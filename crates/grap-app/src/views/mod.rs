@@ -1,6 +1,7 @@
 //! The app's screens.
 
 pub mod habits;
+pub mod today;
 
 use chrono::NaiveDate;
 use grap_core::Store;
