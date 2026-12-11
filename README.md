@@ -14,21 +14,21 @@ Your data stays on your computer: there is no account and no server. Everything 
 ## Roadmap
 
 ### **Phase 0: New foundation**
-- [ ] Replace the old web stack (Axum, Askama, SurrealDB, HTMX, Tailwind) with an eframe/egui desktop app
-- [ ] Split into a Cargo workspace: `grap-core` (logic and storage) and `grap-app` (UI)
-- [ ] Continuous integration on Windows, macOS and Linux (format, lint, tests)
+- [x] Replace the old web stack (Axum, Askama, SurrealDB, HTMX, Tailwind) with an eframe/egui desktop app
+- [x] Split into a Cargo workspace: `grap-core` (logic and storage) and `grap-app` (UI)
+- [x] Continuous integration on Windows, macOS and Linux (format, lint, tests)
 
 ### **Phase 1: Core tracking**
-- [ ] Local SQLite storage with migrations
-- [ ] Habits: create, edit, archive and delete
-- [ ] Schedules: every day, chosen weekdays, every N days, N times a week
-- [ ] Today view: check off the habits due today
-- [ ] Goals with a target, a unit and an optional deadline
+- [x] Local SQLite storage with migrations
+- [x] Habits: create, edit, archive and delete
+- [x] Schedules: every day, chosen weekdays, every N days, N times a week
+- [x] Today view: check off the habits due today
+- [x] Goals with a target, a unit and an optional deadline
 
 ### **Phase 2: Progress**
-- [ ] Streaks and completion rates
-- [ ] History calendar
-- [ ] Progress charts
+- [x] Streaks and completion rates
+- [x] History calendar
+- [x] Progress charts
 
 ### **Phase 3: Quality of life**
 - [ ] Reminders with desktop notifications
@@ -53,6 +53,17 @@ cargo run --release -p grap-app
 ```
 
 On Linux, eframe needs the usual windowing and graphics libraries (for example `libxkbcommon-dev`, `libgl1-mesa-dev` and `libwayland-dev` on Debian and Ubuntu).
+
+## Your data
+Everything is kept in one SQLite file, `grap.sqlite3`, in your data folder:
+
+| System | Folder |
+|---|---|
+| Windows | `%APPDATA%\grap\data` |
+| macOS | `~/Library/Application Support/grap` |
+| Linux | `~/.local/share/grap` |
+
+To back it up, copy that file while the app is closed. To use another file, for example to try things out, set the `GRAP_DB` environment variable to its path.
 
 ## Contributing
 Contributions are welcome! If you find a bug or have an idea, please open an issue or a pull request.
