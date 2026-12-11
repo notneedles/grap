@@ -1,7 +1,7 @@
 use eframe::egui;
 use grap_core::Store;
 
-use crate::views::{Cx, habits::HabitsView, today::TodayView};
+use crate::views::{Cx, goals::GoalsView, habits::HabitsView, today::TodayView};
 
 /// The screens reachable from the sidebar.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -32,6 +32,7 @@ pub struct GrapApp {
     notice: Option<String>,
     habits: HabitsView,
     today: TodayView,
+    goals: GoalsView,
 }
 
 impl GrapApp {
@@ -42,6 +43,7 @@ impl GrapApp {
             notice: None,
             habits: HabitsView::default(),
             today: TodayView::default(),
+            goals: GoalsView::default(),
         }
     }
 
@@ -107,6 +109,7 @@ impl eframe::App for GrapApp {
             match self.view {
                 View::Today => self.today.ui(ui, &mut cx),
                 View::Habits => self.habits.ui(ui, &mut cx),
+                View::Goals => self.goals.ui(ui, &mut cx),
                 view => placeholder(ui, view),
             }
         });
