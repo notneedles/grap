@@ -112,6 +112,43 @@ pub fn card<R>(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui) -> R)
         .inner
 }
 
+/// A dialog asking whether to delete something. Returns `Some(true)` to
+/// delete, `Some(false)` when cancelled (including Escape or a click
+/// outside), and `None` while it is still open.
+pub fn confirm_delete(
+    ui: &mut egui::Ui,
+    id_salt: &str,
+    title: &str,
+    message: &str,
+) -> Option<bool> {
+    let modal = egui::Modal::new(egui::Id::unique(id_salt)).show(ui.ctx(), |ui| {
+        ui.set_width(340.0);
+        ui.heading(title);
+        ui.add_space(6.0);
+        ui.label(message);
+        ui.add_space(12.0);
+        ui.horizontal(|ui| {
+            // White on the error color reads well in both light and dark themes.
+            let delete =
+                egui::Button::new(egui::RichText::new("Delete").color(egui::Color32::WHITE))
+                    .fill(ui.visuals().error_fg_color);
+            if ui.add(delete).clicked() {
+                Some(true)
+            } else if ui.button("Cancel").clicked() {
+                Some(false)
+            } else {
+                None
+            }
+        })
+        .inner
+    });
+    if modal.should_close() {
+        Some(false)
+    } else {
+        modal.inner
+    }
+}
+
 /// A button that opens a calendar to pick a date.
 pub fn date_picker(ui: &mut egui::Ui, id_salt: &str, date: &mut NaiveDate) -> egui::Response {
     let mut picked = to_jiff(*date);

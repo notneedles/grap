@@ -5,7 +5,7 @@ use grap_core::{Habit, HabitDraft, HabitId};
 
 use super::Cx;
 use super::today::FIRST_DAY_OF_WEEK;
-use crate::widgets::{card, date_picker, schedule_editor, stats_summary};
+use crate::widgets::{card, confirm_delete, date_picker, schedule_editor, stats_summary};
 
 #[derive(Default)]
 pub struct HabitsView {
@@ -222,35 +222,9 @@ impl HabitsView {
         let Some(habit) = &self.confirm_delete else {
             return;
         };
-
-        let modal = egui::Modal::new(egui::Id::unique("delete_habit")).show(ui.ctx(), |ui| {
-            ui.set_width(340.0);
-            ui.heading(format!("Delete \"{}\"?", habit.name));
-            ui.add_space(6.0);
-            ui.label("Its whole history is deleted too. This can't be undone.");
-            ui.add_space(12.0);
-            ui.horizontal(|ui| {
-                // White on the error color reads well in both light and dark themes.
-                let delete =
-                    egui::Button::new(egui::RichText::new("Delete").color(egui::Color32::WHITE))
-                        .fill(ui.visuals().error_fg_color);
-                if ui.add(delete).clicked() {
-                    Some(true)
-                } else if ui.button("Cancel").clicked() {
-                    Some(false)
-                } else {
-                    None
-                }
-            })
-            .inner
-        });
-
-        let decision = if modal.should_close() {
-            Some(false)
-        } else {
-            modal.inner
-        };
-        if let Some(delete) = decision {
+        let title = format!("Delete \"{}\"?", habit.name);
+        let message = "Its whole history is deleted too. This can't be undone.";
+        if let Some(delete) = confirm_delete(ui, "delete_habit", &title, message) {
             if delete {
                 let id = habit.id;
                 cx.run(|store| store.delete_habit(id));
