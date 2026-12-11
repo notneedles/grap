@@ -4,9 +4,11 @@
 //! app today and other front ends (such as a web build) later.
 
 mod error;
+pub mod schedule;
 mod store;
 
 pub use error::{Error, Result};
+pub use schedule::{Schedule, WeekdaySet};
 pub use store::Store;
 
 /// The application name shown to users.
