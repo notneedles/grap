@@ -10,7 +10,6 @@ use crate::widgets::{card, section_title, segment, segmented};
 
 #[derive(Default)]
 pub struct SettingsView {
-    #[cfg(not(target_arch = "wasm32"))]
     backup: super::backup::BackupSection,
 }
 
@@ -65,11 +64,8 @@ impl SettingsView {
             cx.run(|store| store.save_settings(&settings));
         }
 
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            ui.add_space(8.0);
-            self.backup.ui(ui, cx);
-        }
+        ui.add_space(8.0);
+        self.backup.ui(ui, cx);
     }
 }
 

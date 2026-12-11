@@ -1,6 +1,9 @@
 //! The Backup section of the Settings screen: save a copy of the database
 //! to a file, or replace everything with such a copy.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use chrono::NaiveDate;
 use eframe::egui;
 use grap_core::Store;
@@ -10,8 +13,13 @@ use super::settings::{egui_theme, setting_row};
 use crate::icons::Icon;
 use crate::widgets::{card, dialog_buttons, labeled_button, section_title};
 
+/// Where a picked file's bytes land. In a browser they arrive a while after
+/// the click, so the screen looks here on every frame.
+type Inbox = Rc<RefCell<Option<Result<Vec<u8>, String>>>>;
+
 #[derive(Default)]
 pub struct BackupSection {
+    picked: Inbox,
     /// A backup the user picked, waiting for them to confirm the import.
     pending_import: Option<Store>,
 }
@@ -30,10 +38,18 @@ impl BackupSection {
             let caption = "Replace everything with the contents of a backup file.";
             setting_row(ui, "Import a backup", caption, |ui| {
                 if labeled_button(ui, Icon::FileDown, "Import…").clicked() {
-                    self.pending_import = pick_backup(cx);
+                    files::pick(Rc::clone(&self.picked), ui.ctx().clone());
                 }
             });
         });
+        if let Some(picked) = self.picked.take() {
+            let opened = picked
+                .and_then(|bytes| Store::from_bytes(&bytes).map_err(|error| error.to_string()));
+            match opened {
+                Ok(backup) => self.pending_import = Some(backup),
+                Err(message) => *cx.notice = Some(message),
+            }
+        }
         self.import_modal(ui, cx);
     }
 
@@ -94,42 +110,80 @@ impl BackupSection {
     }
 }
 
-/// Asks where to save, then writes the backup there.
+/// Saves a copy of the database to a file the user chooses.
 fn export(cx: &mut Cx<'_>) {
-    let Some(path) = rfd::FileDialog::new()
-        .set_title("Export a backup")
-        .set_file_name(default_file_name(cx.today))
-        .add_filter("G.R.A.P. backup", &[BACKUP_EXTENSION])
-        .save_file()
-    else {
-        return; // cancelled
-    };
-    let saved = cx
-        .store
-        .to_bytes()
-        .map_err(|error| error.to_string())
-        .and_then(|bytes| std::fs::write(&path, bytes).map_err(|error| error.to_string()));
-    *cx.notice = Some(match saved {
-        Ok(()) => format!("Backup saved to {}", path.display()),
-        Err(error) => format!("Could not save the backup: {error}"),
-    });
+    match cx.store.to_bytes() {
+        Ok(bytes) => {
+            if let Some(message) = files::save(default_file_name(cx.today), bytes) {
+                *cx.notice = Some(message);
+            }
+        }
+        Err(error) => *cx.notice = Some(format!("Could not save the backup: {error}")),
+    }
 }
 
-/// Asks for a backup file and opens it. Problems are reported and give `None`.
-fn pick_backup(cx: &mut Cx<'_>) -> Option<Store> {
-    let path = rfd::FileDialog::new()
-        .set_title("Import a backup")
-        .add_filter("G.R.A.P. backup", &[BACKUP_EXTENSION])
-        .pick_file()?;
-    let opened = std::fs::read(&path)
-        .map_err(|error| format!("Could not read {}: {error}", path.display()))
-        .and_then(|bytes| Store::from_bytes(&bytes).map_err(|error| error.to_string()));
-    match opened {
-        Ok(backup) => Some(backup),
-        Err(message) => {
-            *cx.notice = Some(message);
-            None
-        }
+/// The file dialogs. On a computer they block until the user answers.
+#[cfg(not(target_arch = "wasm32"))]
+mod files {
+    use super::{BACKUP_EXTENSION, Inbox};
+
+    /// Asks where to save and writes `bytes` there. Returns what to tell
+    /// the user, or `None` if they cancelled.
+    pub fn save(file_name: String, bytes: Vec<u8>) -> Option<String> {
+        let path = rfd::FileDialog::new()
+            .set_title("Export a backup")
+            .set_file_name(file_name)
+            .add_filter("G.R.A.P. backup", &[BACKUP_EXTENSION])
+            .save_file()?;
+        Some(match std::fs::write(&path, bytes) {
+            Ok(()) => format!("Backup saved to {}", path.display()),
+            Err(error) => format!("Could not save the backup: {error}"),
+        })
+    }
+
+    /// Asks for a backup file and puts what it holds in `inbox`.
+    pub fn pick(inbox: Inbox, _ctx: eframe::egui::Context) {
+        let Some(path) = rfd::FileDialog::new()
+            .set_title("Import a backup")
+            .add_filter("G.R.A.P. backup", &[BACKUP_EXTENSION])
+            .pick_file()
+        else {
+            return; // cancelled
+        };
+        let read = std::fs::read(&path)
+            .map_err(|error| format!("Could not read {}: {error}", path.display()));
+        *inbox.borrow_mut() = Some(read);
+    }
+}
+
+/// The file dialogs. In a browser the page can't wait for the user, so the
+/// answers come later: a download for saving, the inbox for picking.
+#[cfg(target_arch = "wasm32")]
+mod files {
+    use super::{BACKUP_EXTENSION, Inbox};
+
+    /// Offers `bytes` as a download.
+    pub fn save(file_name: String, bytes: Vec<u8>) -> Option<String> {
+        wasm_bindgen_futures::spawn_local(async move {
+            let dialog = rfd::AsyncFileDialog::new().set_file_name(file_name);
+            if let Some(file) = dialog.save_file().await {
+                // The browser shows its own message if the download fails.
+                let _ = file.write(&bytes).await;
+            }
+        });
+        None
+    }
+
+    /// Asks for a backup file and puts what it holds in `inbox`.
+    pub fn pick(inbox: Inbox, ctx: eframe::egui::Context) {
+        wasm_bindgen_futures::spawn_local(async move {
+            let dialog =
+                rfd::AsyncFileDialog::new().add_filter("G.R.A.P. backup", &[BACKUP_EXTENSION]);
+            if let Some(file) = dialog.pick_file().await {
+                *inbox.borrow_mut() = Some(Ok(file.read().await));
+                ctx.request_repaint();
+            }
+        });
     }
 }
 

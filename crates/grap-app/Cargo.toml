@@ -17,13 +17,13 @@ chrono.workspace = true
 egui_extras.workspace = true
 egui_plot.workspace = true
 jiff.workspace = true
+rfd.workspace = true
 lucide-icons.workspace = true
 
-# A web page has no data folder, system fonts or file dialogs.
+# A web page has no data folder or system fonts.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 directories.workspace = true
 fontique.workspace = true
-rfd.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 base64.workspace = true

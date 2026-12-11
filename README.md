@@ -43,7 +43,6 @@ Your data stays with you: there is no account and no server. Everything is kept 
 - [ ] App icon
 - [x] Release builds for Windows, macOS and Linux on GitHub Releases
 - [x] Browser version on GitHub Pages, with a layout for phones
-- [ ] Backup in the browser version
 
 ### **Later**
 - [ ] Optional sync between devices
@@ -67,7 +66,7 @@ cargo run --release -p grap-app
 On Linux, eframe needs the usual windowing and graphics libraries (for example `libxkbcommon-dev`, `libgl1-mesa-dev` and `libwayland-dev` on Debian and Ubuntu).
 
 ## Your data
-In the browser, everything is kept in the page's local storage, so it stays in that browser on that device, and clearing the site's data erases it.
+In the browser, everything is kept in the page's local storage, so it stays in that browser on that device, and clearing the site's data erases it. Export a backup to keep a copy or to move your data to another device.
 
 On the desktop, everything is kept in one SQLite file, `grap.sqlite3`, in your data folder:
 
