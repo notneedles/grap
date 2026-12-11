@@ -13,6 +13,7 @@ grap-core = { path = "crates/grap-core" }
 eframe = "0.38"
 egui_extras = { version = "0.38", features = ["datepicker"] }
 egui_plot = "0.39"
+fontique = { version = "0.13", default-features = false, features = ["system", "fontconfig-dlopen"] }
 notify-rust = "4"
 rfd = "0.18"
 jiff = "1"

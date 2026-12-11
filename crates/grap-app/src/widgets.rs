@@ -290,7 +290,7 @@ pub fn modal(ui: &egui::Ui, id_salt: &str) -> egui::Modal {
 
 /// The title at the top of a dialog.
 pub fn dialog_title(ui: &mut egui::Ui, text: &str) {
-    ui.label(egui::RichText::new(text).size(20.0));
+    ui.label(egui::RichText::new(text).font(crate::fonts::semibold(20.0)));
 }
 
 /// The small caption above a field in a form.

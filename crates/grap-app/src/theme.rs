@@ -61,9 +61,10 @@ const DARK: Palette = Palette {
     shadow: Color32::from_black_alpha(110),
 };
 
-/// Sets the light and dark styles and loads the icon font. Which one shows follows the user's
+/// Sets the light and dark styles and loads the text and icon fonts. Which one shows follows the user's
 /// theme setting.
 pub fn install(ctx: &egui::Context) {
+    crate::fonts::install(ctx);
     crate::icons::install(ctx);
     ctx.set_style_of(egui::Theme::Light, style(&LIGHT, egui::Visuals::light()));
     ctx.set_style_of(egui::Theme::Dark, style(&DARK, egui::Visuals::dark()));
@@ -104,7 +105,7 @@ fn style(palette: &Palette, base: egui::Visuals) -> egui::Style {
 
     let text = |size| FontId::new(size, FontFamily::Proportional);
     style.text_styles = [
-        (TextStyle::Heading, text(26.0)),
+        (TextStyle::Heading, crate::fonts::semibold(26.0)),
         (TextStyle::Body, text(14.5)),
         (TextStyle::Button, text(14.5)),
         (TextStyle::Small, text(12.0)),

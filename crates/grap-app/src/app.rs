@@ -103,7 +103,9 @@ impl GrapApp {
             ui.add_space(6.0);
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
-                ui.label(egui::RichText::new(grap_core::APP_NAME).size(19.0).strong());
+                ui.label(
+                    egui::RichText::new(grap_core::APP_NAME).font(crate::fonts::semibold(19.0)),
+                );
                 ui.label(
                     egui::RichText::new("Goal Routine And Progress")
                         .small()
