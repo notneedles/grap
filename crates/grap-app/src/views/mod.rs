@@ -16,7 +16,7 @@ use crate::cache::Cache;
 
 /// What every screen needs while drawing a frame.
 pub struct Cx<'a> {
-    pub store: &'a Store,
+    pub store: &'a mut Store,
     /// The user's local date.
     pub today: NaiveDate,
     /// The user's settings, as saved. The Settings screen changes them.

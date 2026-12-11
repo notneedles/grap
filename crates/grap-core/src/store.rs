@@ -21,6 +21,8 @@ const MIGRATIONS: &[&str] = &[
 /// A handle to the local database.
 pub struct Store {
     pub(crate) conn: Connection,
+    /// How many times a backup replaced the contents.
+    pub(crate) replaced: u64,
 }
 
 impl Store {
@@ -39,9 +41,9 @@ impl Store {
         Self::init(Connection::open_in_memory()?)
     }
 
-    fn init(conn: Connection) -> Result<Self> {
+    pub(crate) fn init(conn: Connection) -> Result<Self> {
         conn.pragma_update(None, "foreign_keys", true)?;
-        let mut store = Self { conn };
+        let mut store = Self { conn, replaced: 0 };
         store.migrate(MIGRATIONS)?;
         Ok(store)
     }
@@ -57,7 +59,7 @@ impl Store {
     /// it stays the same, anything read earlier is still current, so
     /// callers can keep results instead of reading them again.
     pub fn revision(&self) -> u64 {
-        self.conn.total_changes()
+        self.conn.total_changes() + self.replaced
     }
 
     fn migrate(&mut self, migrations: &[&str]) -> Result<()> {
@@ -95,6 +97,7 @@ mod tests {
         // A bare database, without the app's own migrations applied.
         let mut store = Store {
             conn: Connection::open_in_memory().unwrap(),
+            replaced: 0,
         };
         let steps = ["CREATE TABLE t (n INTEGER);", "INSERT INTO t VALUES (1);"];
         store.migrate(&steps).unwrap();
@@ -113,6 +116,7 @@ mod tests {
         // 0.1.1 stopped at migration 5 and habits could have a reminder.
         let mut store = Store {
             conn: Connection::open_in_memory().unwrap(),
+            replaced: 0,
         };
         store.migrate(&MIGRATIONS[..5]).unwrap();
         store

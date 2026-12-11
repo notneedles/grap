@@ -231,7 +231,7 @@ impl eframe::App for GrapApp {
                 );
                 let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(column));
                 let ui = &mut ui;
-                let store = match &self.store {
+                let store = match &mut self.store {
                     Ok(store) => store,
                     Err(error) => return startup_error(ui, error),
                 };

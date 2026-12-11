@@ -35,7 +35,7 @@ Your data stays on your computer: there is no account and no server. Everything 
 - [x] Search habits and goals from the sidebar
 - [x] Lists to group habits in the sidebar
 - [x] Settings: light/dark theme, first day of the week
-- [x] Backup: export and import as JSON
+- [x] Backup: export and import a copy of the database
 
 ### **Phase 4: Release**
 - [ ] App icon
@@ -72,7 +72,7 @@ Everything is kept in one SQLite file, `grap.sqlite3`, in your data folder:
 | macOS | `~/Library/Application Support/grap` |
 | Linux | `~/.local/share/grap` |
 
-To back it up, use **Settings → Backup → Export…**, which saves everything (settings included) as a JSON file you can import later. You can also copy the database file while the app is closed. To use another file, for example to try things out, set the `GRAP_DB` environment variable to its path.
+To back it up, use **Settings → Backup → Export…**, which saves a copy of that file (settings included) that you can import later. To use another file, for example to try things out, set the `GRAP_DB` environment variable to its path.
 
 ## Contributing
 Contributions are welcome! If you find a bug or have an idea, please open an issue or a pull request.

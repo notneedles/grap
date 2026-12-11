@@ -14,7 +14,6 @@ pub mod settings;
 pub mod stats;
 mod store;
 
-pub use backup::{Backup, ImportSummary};
 pub use day::{DayItem, DaySummary, day_plan};
 pub use error::{Error, Result};
 pub use goal::{EntryId, Goal, GoalDraft, GoalEntry, GoalId};

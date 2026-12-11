@@ -1,484 +1,200 @@
-//! Export everything to a JSON file and import it back.
+//! Backups: the whole database as the bytes of one SQLite file.
+//!
+//! A backup is the database itself, not a second description of it, so it
+//! can never fall out of step with what the app stores.
 
-use std::collections::HashMap;
-
-use chrono::{DateTime, NaiveDate, Utc};
-use rusqlite::params;
-use serde::{Deserialize, Serialize};
+use rusqlite::MAIN_DB;
+use rusqlite::backup::{Backup, StepResult};
 
 use crate::error::{Error, Result};
-use crate::goal::GoalDraft;
-use crate::habit::HabitDraft;
-use crate::list::{self, ListId};
-use crate::schedule::Schedule;
-use crate::settings::Settings;
 use crate::store::Store;
 
-/// Written into every backup so other JSON files are recognized as such.
-pub const BACKUP_FORMAT: &str = "grap-backup";
-/// The backup layout this version writes and the newest it can read.
-pub const BACKUP_VERSION: u32 = 1;
-
-/// All of a user's data, ready to be written as JSON.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Backup {
-    pub format: String,
-    pub version: u32,
-    pub exported_at: DateTime<Utc>,
-    #[serde(default)]
-    pub settings: Settings,
-    #[serde(default)]
-    pub lists: Vec<BackupList>,
-    #[serde(default)]
-    pub habits: Vec<BackupHabit>,
-    #[serde(default)]
-    pub goals: Vec<BackupGoal>,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct BackupList {
-    pub name: String,
-    pub created_at: DateTime<Utc>,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct BackupHabit {
-    pub name: String,
-    #[serde(default)]
-    pub description: String,
-    pub schedule: Schedule,
-    pub start_date: NaiveDate,
-    /// The name of the list it's in, one of the backup's `lists`.
-    #[serde(default)]
-    pub list: Option<String>,
-    pub created_at: DateTime<Utc>,
-    #[serde(default)]
-    pub archived: bool,
-    /// The days it was done.
-    #[serde(default)]
-    pub check_ins: Vec<NaiveDate>,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct BackupGoal {
-    pub name: String,
-    #[serde(default)]
-    pub unit: String,
-    pub target: f64,
-    #[serde(default)]
-    pub deadline: Option<NaiveDate>,
-    pub created_at: DateTime<Utc>,
-    #[serde(default)]
-    pub archived: bool,
-    #[serde(default)]
-    pub entries: Vec<BackupEntry>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct BackupEntry {
-    pub date: NaiveDate,
-    pub amount: f64,
-}
-
-/// What an import brought in, to tell the user.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ImportSummary {
-    pub lists: usize,
-    pub habits: usize,
-    pub check_ins: usize,
-    pub goals: usize,
-    pub entries: usize,
-}
-
-impl Backup {
-    pub fn to_json(&self) -> String {
-        serde_json::to_string_pretty(self).expect("a backup always serializes")
-    }
-
-    /// Reads a backup, refusing files that aren't G.R.A.P. backups or come
-    /// from a newer version.
-    pub fn from_json(json: &str) -> Result<Self> {
-        #[derive(Deserialize)]
-        struct Header {
-            format: Option<String>,
-            version: Option<u32>,
-        }
-        let header: Header = serde_json::from_str(json)
-            .map_err(|_| Error::InvalidBackup("This file isn't valid JSON.".into()))?;
-        if header.format.as_deref() != Some(BACKUP_FORMAT) {
-            return Err(Error::InvalidBackup(
-                "This file isn't a G.R.A.P. backup.".into(),
-            ));
-        }
-        match header.version {
-            Some(version) if version > BACKUP_VERSION => {
-                return Err(Error::InvalidBackup(format!(
-                    "This backup comes from a newer version of G.R.A.P. (format {version}). \
-                     Update the app to import it."
-                )));
-            }
-            None => return Err(Error::InvalidBackup("The backup has no version.".into())),
-            Some(_) => {}
-        }
-        serde_json::from_str(json)
-            .map_err(|error| Error::InvalidBackup(format!("The backup is damaged: {error}")))
-    }
-}
+const NOT_A_BACKUP: &str = "This file is not a G.R.A.P. backup.";
 
 impl Store {
-    /// Collects all data into a [`Backup`].
-    pub fn export_backup(&self) -> Result<Backup> {
-        let lists = self.lists()?;
-        let list_names: HashMap<ListId, &str> = lists
-            .iter()
-            .map(|list| (list.id, list.name.as_str()))
-            .collect();
-        let habits = self
-            .habits(true)?
-            .into_iter()
-            .map(|habit| {
-                Ok(BackupHabit {
-                    check_ins: self.check_in_dates(habit.id)?,
-                    name: habit.name,
-                    description: habit.description,
-                    schedule: habit.schedule,
-                    start_date: habit.start_date,
-                    list: habit
-                        .list
-                        .and_then(|id| list_names.get(&id))
-                        .map(|name| (*name).to_owned()),
-                    created_at: habit.created_at,
-                    archived: habit.archived,
-                })
-            })
-            .collect::<Result<_>>()?;
-
-        let goals = self
-            .goals(true)?
-            .into_iter()
-            .map(|goal| {
-                let mut entries: Vec<BackupEntry> = self
-                    .goal_entries(goal.id)?
-                    .into_iter()
-                    .map(|entry| BackupEntry {
-                        date: entry.date,
-                        amount: entry.amount,
-                    })
-                    .collect();
-                entries.reverse(); // oldest first reads more naturally in a file
-                Ok(BackupGoal {
-                    name: goal.name,
-                    unit: goal.unit,
-                    target: goal.target,
-                    deadline: goal.deadline,
-                    created_at: goal.created_at,
-                    archived: goal.archived,
-                    entries,
-                })
-            })
-            .collect::<Result<_>>()?;
-
-        Ok(Backup {
-            format: BACKUP_FORMAT.to_owned(),
-            version: BACKUP_VERSION,
-            exported_at: Utc::now(),
-            settings: self.settings()?,
-            lists: lists
-                .iter()
-                .map(|list| BackupList {
-                    name: list.name.clone(),
-                    created_at: list.created_at,
-                })
-                .collect(),
-            habits,
-            goals,
-        })
+    /// Everything in the database, as the bytes of a SQLite file.
+    pub fn to_bytes(&mut self) -> Result<Vec<u8>> {
+        Ok(self.conn.serialize(MAIN_DB)?.to_vec())
     }
 
-    /// Replaces **all** data with the backup's. Everything is checked first
-    /// and written in one transaction: if anything is wrong, nothing changes.
-    pub fn import_backup(&self, backup: &Backup) -> Result<ImportSummary> {
-        let tx = self.conn.unchecked_transaction()?;
-        tx.execute_batch(
-            "DELETE FROM check_ins; DELETE FROM habits; DELETE FROM lists;
-             DELETE FROM goal_entries; DELETE FROM goals;",
-        )?;
-
-        let mut summary = ImportSummary::default();
-        // List names are unique ignoring case, like in the database.
-        let mut list_ids: HashMap<String, i64> = HashMap::new();
-        for list in &backup.lists {
-            let name = list::validated_name(&list.name)
-                .map_err(|error| invalid_item("list", &list.name, error))?;
-            if list_ids.contains_key(&name.to_lowercase()) {
-                return Err(Error::InvalidBackup(format!(
-                    "The list \"{name}\" appears twice."
-                )));
-            }
-            tx.execute(
-                "INSERT INTO lists (name, created_at) VALUES (?1, ?2)",
-                params![name, list.created_at],
-            )?;
-            list_ids.insert(name.to_lowercase(), tx.last_insert_rowid());
-            summary.lists += 1;
+    /// Opens the database held in `bytes`, such as a backup file, in memory
+    /// and brings its schema up to date.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
+        let mut bytes = bytes.to_vec();
+        // Bytes 18 and 19 of a SQLite file say how it is journaled. A file
+        // saved from the app says "write-ahead log", which a database in
+        // memory can't use, so say "rollback journal" instead.
+        if let Some(journal) = bytes.get_mut(18..20) {
+            journal.fill(1);
         }
-
-        for habit in &backup.habits {
-            let draft = HabitDraft {
-                name: habit.name.clone(),
-                description: habit.description.clone(),
-                schedule: habit.schedule,
-                start_date: habit.start_date,
-                list: None,
-            }
-            .validated()
-            .map_err(|error| invalid_item("habit", &habit.name, error))?;
-            let list_id = match &habit.list {
-                None => None,
-                Some(name) => {
-                    Some(*list_ids.get(&name.trim().to_lowercase()).ok_or_else(|| {
-                        Error::InvalidBackup(format!(
-                            "The habit \"{}\" is in a list that isn't in the backup: \"{name}\".",
-                            habit.name
-                        ))
-                    })?)
-                }
-            };
-            tx.execute(
-                "INSERT INTO habits
-                 (name, description, schedule, start_date, created_at, archived, list_id)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                params![
-                    draft.name,
-                    draft.description,
-                    serde_json::to_string(&draft.schedule).expect("a schedule always serializes"),
-                    draft.start_date,
-                    habit.created_at,
-                    habit.archived,
-                    list_id,
-                ],
-            )?;
-            let id = tx.last_insert_rowid();
-            for date in &habit.check_ins {
-                summary.check_ins += tx.execute(
-                    "INSERT OR IGNORE INTO check_ins (habit_id, date) VALUES (?1, ?2)",
-                    params![id, date],
-                )?;
-            }
-            summary.habits += 1;
+        let mut conn = rusqlite::Connection::open_in_memory()?;
+        // Anything SQLite can't read as a database with our tables is refused.
+        let ours = conn
+            .deserialize_read_exact(MAIN_DB, bytes.as_slice(), bytes.len(), false)
+            .and_then(|()| {
+                conn.query_row(
+                    "SELECT COUNT(*) FROM sqlite_schema WHERE name IN ('habits', 'check_ins')",
+                    [],
+                    |row| row.get::<_, i64>(0),
+                )
+            });
+        if !matches!(ours, Ok(2)) {
+            return Err(Error::InvalidBackup(NOT_A_BACKUP.to_owned()));
         }
-
-        for goal in &backup.goals {
-            let draft = GoalDraft {
-                name: goal.name.clone(),
-                unit: goal.unit.clone(),
-                target: goal.target,
-                deadline: goal.deadline,
-            }
-            .validated()
-            .map_err(|error| invalid_item("goal", &goal.name, error))?;
-            tx.execute(
-                "INSERT INTO goals (name, unit, target, deadline, created_at, archived)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![
-                    draft.name,
-                    draft.unit,
-                    draft.target,
-                    draft.deadline,
-                    goal.created_at,
-                    goal.archived,
-                ],
-            )?;
-            let id = tx.last_insert_rowid();
-            for entry in &goal.entries {
-                if !entry.amount.is_finite() {
-                    return Err(Error::InvalidBackup(format!(
-                        "The goal \"{}\" has an amount that isn't a number.",
-                        goal.name
-                    )));
-                }
-                tx.execute(
-                    "INSERT INTO goal_entries (goal_id, date, amount) VALUES (?1, ?2, ?3)",
-                    params![id, entry.date, entry.amount],
-                )?;
-                summary.entries += 1;
-            }
-            summary.goals += 1;
-        }
-
-        tx.execute(
-            "INSERT INTO settings (key, value) VALUES ('app', ?1)
-             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-            [serde_json::to_string(&backup.settings).expect("settings always serialize")],
-        )?;
-        tx.commit()?;
-        Ok(summary)
+        Self::init(conn)
     }
-}
 
-fn invalid_item(kind: &str, name: &str, error: Error) -> Error {
-    match error {
-        Error::Invalid(reason) => {
-            Error::InvalidBackup(format!("The {kind} \"{name}\" can't be imported: {reason}"))
+    /// Replaces everything in this database with the contents of `other`.
+    pub fn replace_with(&mut self, other: &Store) -> Result<()> {
+        let backup = Backup::new(&other.conn, &mut self.conn)?;
+        // A negative number copies every page in one step.
+        if backup.step(-1)? != StepResult::Done {
+            return Err(Error::InvalidBackup(
+                "The database is busy, so nothing was replaced.".to_owned(),
+            ));
         }
-        other => other,
+        drop(backup);
+        self.replaced += 1;
+        Ok(())
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use chrono::Weekday;
+    use chrono::{NaiveDate, Weekday};
 
     use super::*;
-    use crate::settings::Theme;
+    use crate::goal::GoalDraft;
+    use crate::habit::HabitDraft;
+    use crate::settings::{Settings, Theme};
 
     fn d(day: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(2026, 12, day).unwrap()
     }
 
-    /// A store with a bit of everything in it.
-    fn filled_store() -> Store {
-        let store = Store::open_in_memory().unwrap();
+    /// A store with one of everything.
+    fn fill(store: &Store) {
         let evening = store.add_list("Evening").unwrap();
-        store.add_list("Empty").unwrap();
         let mut draft = HabitDraft::new("Read", d(1));
-        draft.schedule = Schedule::TimesPerWeek { times: 3 };
         draft.list = Some(evening.id);
         let read = store.add_habit(&draft).unwrap();
         store.set_done(read.id, d(2), true).unwrap();
         store.set_done(read.id, d(4), true).unwrap();
-        let old = store.add_habit(&HabitDraft::new("Old", d(1))).unwrap();
-        store.set_habit_archived(old.id, true).unwrap();
-
-        let mut goal = GoalDraft::new("Run", 100.0);
-        goal.unit = "km".into();
-        goal.deadline = Some(d(31));
-        let run = store.add_goal(&goal).unwrap();
-        store.log_progress(run.id, d(3), 5.0).unwrap();
-        store.log_progress(run.id, d(5), 7.5).unwrap();
-
+        let goal = store
+            .add_goal(&GoalDraft::new("Read 12 books", 12.0))
+            .unwrap();
+        store.log_progress(goal.id, d(3), 2.0).unwrap();
         store
             .save_settings(&Settings {
                 theme: Theme::Dark,
                 first_day_of_week: Weekday::Sun,
             })
             .unwrap();
-        store
     }
 
-    /// The parts of a backup that should survive a round trip.
-    fn comparable(mut backup: Backup) -> Backup {
-        backup.exported_at = DateTime::<Utc>::MIN_UTC;
-        backup
+    /// Everything a user would see, as text, to compare two stores.
+    fn contents(store: &Store) -> String {
+        let habits = store.habits(true).unwrap();
+        let check_ins: Vec<_> = habits
+            .iter()
+            .map(|habit| store.check_in_dates(habit.id).unwrap())
+            .collect();
+        let goals = store.goals(true).unwrap();
+        let entries: Vec<_> = goals
+            .iter()
+            .map(|goal| store.goal_entries(goal.id).unwrap())
+            .collect();
+        format!(
+            "{:?}\n{habits:?}\n{check_ins:?}\n{goals:?}\n{entries:?}\n{:?}",
+            store.lists().unwrap(),
+            store.settings().unwrap(),
+        )
     }
 
     #[test]
-    fn export_then_import_gives_the_same_data() {
-        let source = filled_store();
-        let backup = source.export_backup().unwrap();
-        assert_eq!(backup.habits.len(), 2);
-        assert_eq!(backup.habits[0].check_ins, [d(2), d(4)]);
-        assert_eq!(backup.lists.len(), 2);
-        assert_eq!(backup.habits[0].list.as_deref(), Some("Evening"));
-        assert_eq!(backup.habits[1].list, None);
-        assert_eq!(backup.goals[0].entries.len(), 2);
-        assert_eq!(backup.goals[0].entries[0].date, d(3));
+    fn a_backup_holds_everything() {
+        let mut original = Store::open_in_memory().unwrap();
+        fill(&original);
+        let copy = Store::from_bytes(&original.to_bytes().unwrap()).unwrap();
+        assert_eq!(contents(&copy), contents(&original));
+        assert!(contents(&copy).contains("Read 12 books"));
+    }
 
-        let json = backup.to_json();
-        let target = Store::open_in_memory().unwrap();
-        let summary = target
-            .import_backup(&Backup::from_json(&json).unwrap())
+    #[test]
+    fn a_backup_of_a_database_on_disk_opens() {
+        let path = std::env::temp_dir().join(format!("grap-test-{}.sqlite3", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let mut on_disk = Store::open(&path).unwrap();
+        fill(&on_disk);
+        let bytes = on_disk.to_bytes().unwrap();
+        let copy = Store::from_bytes(&bytes).unwrap();
+        assert_eq!(contents(&copy), contents(&on_disk));
+
+        // And back onto the disk, over other data.
+        on_disk
+            .delete_habit(on_disk.habits(true).unwrap()[0].id)
             .unwrap();
-        assert_eq!(
-            summary,
-            ImportSummary {
-                lists: 2,
-                habits: 2,
-                check_ins: 2,
-                goals: 1,
-                entries: 2
-            }
-        );
-        assert_eq!(
-            comparable(target.export_backup().unwrap()),
-            comparable(backup)
-        );
-        assert_eq!(target.settings().unwrap().theme, Theme::Dark);
+        assert_ne!(contents(&copy), contents(&on_disk));
+        on_disk.replace_with(&copy).unwrap();
+        assert_eq!(contents(&copy), contents(&on_disk));
+        drop(on_disk);
+        let reopened = Store::open(&path).unwrap();
+        assert_eq!(contents(&copy), contents(&reopened));
+        drop(reopened);
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]
-    fn import_replaces_what_was_there() {
-        let target = filled_store();
-        let mut backup = target.export_backup().unwrap();
-        backup.habits.truncate(1);
-        backup.goals.clear();
+    fn replacing_changes_the_revision_and_keeps_the_store_usable() {
+        let mut backup = Store::open_in_memory().unwrap();
+        fill(&backup);
+        let mut store = Store::open_in_memory().unwrap();
+        store.add_habit(&HabitDraft::new("Old", d(1))).unwrap();
+        let before = store.revision();
 
-        target.import_backup(&backup).unwrap();
-        assert_eq!(target.habits(true).unwrap().len(), 1);
-        assert!(target.goals(true).unwrap().is_empty());
+        store.replace_with(&backup).unwrap();
+        assert!(store.revision() > before);
+        assert_eq!(contents(&store), contents(&backup));
+
+        // Still a working database: deleting a list frees its habits.
+        let list = store.lists().unwrap()[0].id;
+        store.delete_list(list).unwrap();
+        assert_eq!(store.habits(true).unwrap()[0].list, None);
+        // The backup it came from is untouched.
+        assert_eq!(backup.to_bytes().unwrap().len() % 512, 0);
+        assert_eq!(backup.lists().unwrap().len(), 1);
     }
 
     #[test]
-    fn a_bad_item_leaves_the_data_untouched() {
-        let target = filled_store();
-        let mut backup = target.export_backup().unwrap();
-        backup.habits[1].name = "   ".into();
-
-        let error = target.import_backup(&backup).unwrap_err();
-        assert!(matches!(&error, Error::InvalidBackup(message) if message.contains("habit")));
-        assert_eq!(target.habits(true).unwrap().len(), 2);
-        assert_eq!(target.goals(true).unwrap().len(), 1);
-    }
-
-    #[test]
-    fn lists_must_match_up() {
-        let target = filled_store();
-        let mut backup = target.export_backup().unwrap();
-        backup.habits[0].list = Some("Nowhere".into());
-        let error = target.import_backup(&backup).unwrap_err();
-        assert!(matches!(&error, Error::InvalidBackup(message) if message.contains("Nowhere")));
-
-        let mut backup = target.export_backup().unwrap();
-        let mut twin = backup.lists[0].clone();
-        twin.name = twin.name.to_uppercase();
-        backup.lists.push(twin);
-        let error = target.import_backup(&backup).unwrap_err();
-        assert!(matches!(&error, Error::InvalidBackup(message) if message.contains("twice")));
-        assert_eq!(target.lists().unwrap().len(), 2);
-    }
-
-    #[test]
-    fn other_files_are_refused() {
-        for (json, expected) in [
-            ("not json", "isn't valid JSON"),
-            (r#"{"hello": 1}"#, "isn't a G.R.A.P. backup"),
-            (r#"{"format": "grap-backup"}"#, "no version"),
-            (
-                r#"{"format": "grap-backup", "version": 99}"#,
-                "newer version",
-            ),
-            (
-                r#"{"format": "grap-backup", "version": 1, "habits": 3}"#,
-                "damaged",
-            ),
+    fn refuses_files_that_are_not_backups() {
+        for bytes in [
+            &b""[..],
+            b"hello",
+            b"{\"format\": \"grap-backup\"}",
+            &[0u8; 4096],
         ] {
-            match Backup::from_json(json) {
-                Err(Error::InvalidBackup(message)) => {
-                    assert!(message.contains(expected), "{json}: {message}");
-                }
-                other => panic!("{json}: expected InvalidBackup, got {other:?}"),
-            }
+            assert!(matches!(
+                Store::from_bytes(bytes),
+                Err(Error::InvalidBackup(_))
+            ));
         }
+        // A real SQLite file, but someone else's.
+        let mut other = rusqlite::Connection::open_in_memory().unwrap();
+        other.execute_batch("CREATE TABLE t (n INTEGER);").unwrap();
+        let bytes = other.serialize(MAIN_DB).unwrap().to_vec();
+        assert!(matches!(
+            Store::from_bytes(&bytes),
+            Err(Error::InvalidBackup(_))
+        ));
     }
 
     #[test]
-    fn missing_lists_default_to_empty() {
-        let json =
-            r#"{"format": "grap-backup", "version": 1, "exported_at": "2026-12-11T10:00:00Z"}"#;
-        let backup = Backup::from_json(json).unwrap();
-        assert!(backup.lists.is_empty());
-        assert!(backup.habits.is_empty());
-        assert!(backup.goals.is_empty());
-        assert_eq!(backup.settings, Settings::default());
+    fn refuses_a_backup_from_a_newer_version() {
+        let mut newer = Store::open_in_memory().unwrap();
+        newer.conn.pragma_update(None, "user_version", 99).unwrap();
+        assert!(matches!(
+            Store::from_bytes(&newer.to_bytes().unwrap()),
+            Err(Error::SchemaTooNew { .. })
+        ));
     }
 }

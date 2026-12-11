@@ -3,7 +3,7 @@
 use chrono::NaiveDate;
 use eframe::egui;
 use grap_core::schedule::{WEEK, full_name};
-use grap_core::{Backup, ImportSummary, Theme};
+use grap_core::{Store, Theme};
 
 use super::Cx;
 use crate::icons::{self, Icon};
@@ -12,7 +12,7 @@ use crate::widgets::{card, dialog_buttons, labeled_button, section_title, segmen
 #[derive(Default)]
 pub struct SettingsView {
     /// A backup the user picked, waiting for them to confirm the import.
-    pending_import: Option<Backup>,
+    pending_import: Option<Store>,
 }
 
 impl SettingsView {
@@ -99,7 +99,9 @@ impl SettingsView {
             ui.set_width(380.0);
             crate::widgets::dialog_title(ui, "Replace all your data?");
             ui.add_space(6.0);
-            ui.label(backup_description(backup));
+            if let Some(description) = cx.load(|_| backup_description(backup)) {
+                ui.label(description);
+            }
             ui.label(
                 "Your current habits, goals, history and settings will be replaced. \
                  This can't be undone, so export a backup first if you might want them back.",
@@ -129,14 +131,14 @@ impl SettingsView {
             return;
         };
         if replace {
-            match cx.store.import_backup(backup) {
-                Ok(summary) => {
+            match cx.store.replace_with(backup) {
+                Ok(()) => {
                     // The backup brought its own settings: show and apply them.
                     if let Some(settings) = cx.load(|store| store.settings()) {
                         ui.ctx().set_theme(egui_theme(settings.theme));
                         *cx.settings = settings;
                     }
-                    *cx.notice = Some(import_message(&summary));
+                    *cx.notice = Some("Backup imported.".to_owned());
                 }
                 Err(error) => *cx.notice = Some(format!("Nothing was imported: {error}")),
             }
@@ -182,33 +184,35 @@ fn theme_icon(theme: Theme) -> Icon {
 
 /// Asks where to save, then writes the backup there.
 fn export(cx: &mut Cx<'_>) {
-    let Some(backup) = cx.load(|store| store.export_backup()) else {
-        return;
-    };
     let Some(path) = rfd::FileDialog::new()
         .set_title("Export a backup")
         .set_file_name(default_file_name(cx.today))
-        .add_filter("G.R.A.P. backup", &["json"])
+        .add_filter("G.R.A.P. backup", &[BACKUP_EXTENSION])
         .save_file()
     else {
         return; // cancelled
     };
-    *cx.notice = Some(match std::fs::write(&path, backup.to_json()) {
+    let saved = cx
+        .store
+        .to_bytes()
+        .map_err(|error| error.to_string())
+        .and_then(|bytes| std::fs::write(&path, bytes).map_err(|error| error.to_string()));
+    *cx.notice = Some(match saved {
         Ok(()) => format!("Backup saved to {}", path.display()),
         Err(error) => format!("Could not save the backup: {error}"),
     });
 }
 
-/// Asks for a backup file and reads it. Problems are reported and give `None`.
-fn pick_backup(cx: &mut Cx<'_>) -> Option<Backup> {
+/// Asks for a backup file and opens it. Problems are reported and give `None`.
+fn pick_backup(cx: &mut Cx<'_>) -> Option<Store> {
     let path = rfd::FileDialog::new()
         .set_title("Import a backup")
-        .add_filter("G.R.A.P. backup", &["json"])
+        .add_filter("G.R.A.P. backup", &[BACKUP_EXTENSION])
         .pick_file()?;
-    let read = std::fs::read_to_string(&path)
+    let opened = std::fs::read(&path)
         .map_err(|error| format!("Could not read {}: {error}", path.display()))
-        .and_then(|json| Backup::from_json(&json).map_err(|error| error.to_string()));
-    match read {
+        .and_then(|bytes| Store::from_bytes(&bytes).map_err(|error| error.to_string()));
+    match opened {
         Ok(backup) => Some(backup),
         Err(message) => {
             *cx.notice = Some(message);
@@ -217,40 +221,28 @@ fn pick_backup(cx: &mut Cx<'_>) -> Option<Backup> {
     }
 }
 
-/// "grap-backup-2026-12-11.json".
-fn default_file_name(today: NaiveDate) -> String {
-    format!("grap-backup-{}.json", today.format("%Y-%m-%d"))
-}
+/// A backup is a copy of the database, so it has the database's extension.
+const BACKUP_EXTENSION: &str = "sqlite3";
 
-/// What the picked backup holds, so the user knows what they're importing.
-fn backup_description(backup: &Backup) -> String {
-    let check_ins: usize = backup.habits.iter().map(|h| h.check_ins.len()).sum();
-    let mut parts = vec![
-        count(backup.habits.len(), "habit"),
-        count(backup.goals.len(), "goal"),
-    ];
-    if !backup.lists.is_empty() {
-        parts.insert(0, count(backup.lists.len(), "list"));
-    }
+/// "grap-backup-2026-12-11.sqlite3".
+fn default_file_name(today: NaiveDate) -> String {
     format!(
-        "This backup from {} has {}, with {}.",
-        backup.exported_at.format("%-d %B %Y"),
-        and_list(&parts),
-        count(check_ins, "check-in"),
+        "grap-backup-{}.{BACKUP_EXTENSION}",
+        today.format("%Y-%m-%d")
     )
 }
 
-fn import_message(summary: &ImportSummary) -> String {
+/// What the picked backup holds, so the user knows what they're importing.
+fn backup_description(backup: &Store) -> grap_core::Result<String> {
+    let lists = backup.lists()?.len();
     let mut parts = vec![
-        count(summary.habits, "habit"),
-        count(summary.check_ins, "check-in"),
-        count(summary.goals, "goal"),
-        count(summary.entries, "progress entry"),
+        count(backup.habits(true)?.len(), "habit"),
+        count(backup.goals(true)?.len(), "goal"),
     ];
-    if summary.lists > 0 {
-        parts.insert(0, count(summary.lists, "list"));
+    if lists > 0 {
+        parts.insert(0, count(lists, "list"));
     }
-    format!("Imported {}.", and_list(&parts))
+    Ok(format!("This backup has {}.", and_list(&parts)))
 }
 
 /// "a", "a and b", "a, b and c".
@@ -297,30 +289,7 @@ mod tests {
     #[test]
     fn file_name_carries_the_date() {
         let today = NaiveDate::from_ymd_opt(2026, 12, 11).unwrap();
-        assert_eq!(default_file_name(today), "grap-backup-2026-12-11.json");
-    }
-
-    #[test]
-    fn import_message_lists_everything() {
-        let summary = ImportSummary {
-            lists: 0,
-            habits: 2,
-            check_ins: 1,
-            goals: 1,
-            entries: 0,
-        };
-        assert_eq!(
-            import_message(&summary),
-            "Imported 2 habits, 1 check-in, 1 goal and 0 progress entries."
-        );
-        let summary = ImportSummary {
-            lists: 1,
-            ..summary
-        };
-        assert_eq!(
-            import_message(&summary),
-            "Imported 1 list, 2 habits, 1 check-in, 1 goal and 0 progress entries."
-        );
+        assert_eq!(default_file_name(today), "grap-backup-2026-12-11.sqlite3");
     }
 
     #[test]
@@ -334,24 +303,19 @@ mod tests {
 
     #[test]
     fn description_summarizes_the_file() {
-        let json = r#"{"format": "grap-backup", "version": 1, "exported_at": "2026-12-11T10:00:00Z",
-            "habits": [{"name": "Read", "schedule": {"kind": "daily"}, "start_date": "2026-12-01",
-                        "created_at": "2026-12-01T09:00:00Z", "check_ins": ["2026-12-02", "2026-12-03"]}]}"#;
-        let backup = Backup::from_json(json).unwrap();
+        let backup = Store::open_in_memory().unwrap();
+        let start = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
+        backup
+            .add_habit(&grap_core::HabitDraft::new("Read", start))
+            .unwrap();
         assert_eq!(
-            backup_description(&backup),
-            "This backup from 11 December 2026 has 1 habit and 0 goals, with 2 check-ins."
+            backup_description(&backup).unwrap(),
+            "This backup has 1 habit and 0 goals."
         );
-        let with_lists = Backup {
-            lists: vec![grap_core::backup::BackupList {
-                name: "Morning".into(),
-                created_at: backup.exported_at,
-            }],
-            ..backup
-        };
+        backup.add_list("Morning").unwrap();
         assert_eq!(
-            backup_description(&with_lists),
-            "This backup from 11 December 2026 has 1 list, 1 habit and 0 goals, with 2 check-ins."
+            backup_description(&backup).unwrap(),
+            "This backup has 1 list, 1 habit and 0 goals."
         );
     }
 }
