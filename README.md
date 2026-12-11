@@ -10,6 +10,8 @@ Your data stays on your computer: there is no account and no server. Everything 
 - A daily view to check off what you did today
 - Goals with measurable progress
 - Streaks, history and charts to see how you're doing
+- Reminders as desktop notifications
+- Light and dark themes, and backups you can export and import
 
 ## Roadmap
 
@@ -31,10 +33,11 @@ Your data stays on your computer: there is no account and no server. Everything 
 - [x] Progress charts
 
 ### **Phase 3: Quality of life**
-- [ ] Reminders with desktop notifications
-- [ ] Search and lists in the sidebar
-- [ ] Settings: light/dark theme, first day of the week
-- [ ] Backup: export and import as JSON
+- [x] Reminders with desktop notifications (while the app is open)
+- [x] Search habits and goals from the sidebar
+- [ ] Lists to group habits in the sidebar
+- [x] Settings: light/dark theme, first day of the week
+- [x] Backup: export and import as JSON
 
 ### **Phase 4: Release**
 - [ ] App icon
@@ -63,7 +66,7 @@ Everything is kept in one SQLite file, `grap.sqlite3`, in your data folder:
 | macOS | `~/Library/Application Support/grap` |
 | Linux | `~/.local/share/grap` |
 
-To back it up, copy that file while the app is closed. To use another file, for example to try things out, set the `GRAP_DB` environment variable to its path.
+To back it up, use **Settings → Backup → Export…**, which saves everything (settings included) as a JSON file you can import later. You can also copy the database file while the app is closed. To use another file, for example to try things out, set the `GRAP_DB` environment variable to its path.
 
 ## Contributing
 Contributions are welcome! If you find a bug or have an idea, please open an issue or a pull request.
