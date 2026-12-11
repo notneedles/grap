@@ -52,6 +52,13 @@ impl Store {
             .pragma_query_value(None, "user_version", |row| row.get(0))?)
     }
 
+    /// A number that grows every time this handle changes the data. While
+    /// it stays the same, anything read earlier is still current, so
+    /// callers can keep results instead of reading them again.
+    pub fn revision(&self) -> u64 {
+        self.conn.total_changes()
+    }
+
     fn migrate(&mut self, migrations: &[&str]) -> Result<()> {
         let current = self.schema_version()?;
         let known = migrations.len() as i64;
@@ -98,6 +105,16 @@ mod tests {
             .unwrap();
         assert_eq!(rows, 1);
         assert_eq!(store.schema_version().unwrap(), 2);
+    }
+
+    #[test]
+    fn revision_grows_only_on_changes() {
+        let store = Store::open_in_memory().unwrap();
+        let before = store.revision();
+        store.lists().unwrap();
+        assert_eq!(store.revision(), before);
+        store.add_list("Morning").unwrap();
+        assert!(store.revision() > before);
     }
 
     #[test]
