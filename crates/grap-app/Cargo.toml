@@ -16,6 +16,7 @@ eframe.workspace = true
 chrono.workspace = true
 directories.workspace = true
 egui_extras.workspace = true
+egui_plot.workspace = true
 jiff.workspace = true
 
 [lints]

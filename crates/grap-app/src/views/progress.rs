@@ -36,9 +36,78 @@ impl ProgressView {
             ui.add_space(8.0);
             calendar(ui, &days, first);
             ui.add_space(16.0);
+            ui.label(egui::RichText::new("Last 30 days").strong());
+            completion_chart(ui, &days[days.len().saturating_sub(30)..], today);
+            ui.add_space(16.0);
             habit_table(ui, cx);
         });
     }
+}
+
+/// A bar per day for the share done, with a line for the 7-day average.
+/// The x axis counts days back from today (0 is today).
+fn completion_chart(ui: &mut egui::Ui, days: &[DaySummary], today: NaiveDate) {
+    let x_of = |date: NaiveDate| (date - today).num_days() as f64;
+
+    let bars: Vec<egui_plot::Bar> = days
+        .iter()
+        .filter_map(|day| {
+            let rate = day.rate()?;
+            Some(
+                egui_plot::Bar::new(x_of(day.date), f64::from(rate) * 100.0)
+                    .name(day_tooltip(day))
+                    .width(0.7),
+            )
+        })
+        .collect();
+    let average: Vec<[f64; 2]> = days
+        .iter()
+        .zip(rolling_rate(days, 7))
+        .filter_map(|(day, rate)| Some([x_of(day.date), rate? * 100.0]))
+        .collect();
+
+    let accent = ui.visuals().selection.bg_fill;
+    let line_color = ui.visuals().strong_text_color();
+    egui_plot::Plot::new("completion_chart")
+        .height(180.0)
+        .allow_drag(false)
+        .allow_zoom(false)
+        .allow_scroll(false)
+        .allow_boxed_zoom(false)
+        .include_y(0.0)
+        .include_y(100.0)
+        .y_axis_formatter(|mark, _| format!("{:.0}%", mark.value))
+        .x_axis_formatter(move |mark, _| {
+            let date = today + chrono::Duration::days(mark.value.round() as i64);
+            date.format("%-d %b").to_string()
+        })
+        .legend(egui_plot::Legend::default())
+        .show(ui, |plot| {
+            plot.bar_chart(
+                egui_plot::BarChart::new("Done that day", bars)
+                    .color(accent)
+                    .element_formatter(Box::new(|bar, _| bar.name.clone())),
+            );
+            plot.line(
+                egui_plot::Line::new("7-day average", average)
+                    .color(line_color)
+                    .width(2.0),
+            );
+        });
+}
+
+/// For each day, the share done over that day and the `window - 1` days
+/// before it (only days inside the slice count). `None` while nothing was due.
+fn rolling_rate(days: &[DaySummary], window: usize) -> Vec<Option<f64>> {
+    (0..days.len())
+        .map(|end| {
+            let start = (end + 1).saturating_sub(window);
+            let slice = &days[start..=end];
+            let due: u32 = slice.iter().map(|day| day.due).sum();
+            let done: u32 = slice.iter().map(|day| day.done).sum();
+            (due > 0).then(|| f64::from(done) / f64::from(due))
+        })
+        .collect()
 }
 
 /// The first day shown: the start of the week `weeks - 1` weeks before today's.
@@ -209,6 +278,22 @@ mod tests {
             overall_summary(&[summary(d(12, 11), 0, 0)], 30),
             "Last 30 days: nothing was due yet."
         );
+    }
+
+    #[test]
+    fn rolling_rate_pools_the_window() {
+        let days = [
+            summary(d(12, 8), 0, 0),
+            summary(d(12, 9), 2, 2),
+            summary(d(12, 10), 2, 0),
+            summary(d(12, 11), 4, 3),
+        ];
+        assert_eq!(
+            rolling_rate(&days, 2),
+            [None, Some(1.0), Some(0.5), Some(0.5)]
+        );
+        // A window wider than the data uses what there is.
+        assert_eq!(rolling_rate(&days, 7)[3], Some(5.0 / 8.0));
     }
 
     #[test]
