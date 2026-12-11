@@ -1,0 +1,115 @@
+//! Local SQLite storage.
+
+use std::path::Path;
+
+use rusqlite::Connection;
+
+use crate::error::{Error, Result};
+
+/// Schema migrations, applied in order. The database's `user_version` pragma
+/// records how many have run. Never edit a migration once released: add a
+/// new one instead.
+const MIGRATIONS: &[&str] = &[];
+
+/// A handle to the local database.
+pub struct Store {
+    conn: Connection,
+}
+
+impl Store {
+    /// Opens (or creates) the database at `path` and brings its schema up to date.
+    pub fn open(path: &Path) -> Result<Self> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let conn = Connection::open(path)?;
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        Self::init(conn)
+    }
+
+    /// Opens a fresh database that lives only in memory. Useful for tests.
+    pub fn open_in_memory() -> Result<Self> {
+        Self::init(Connection::open_in_memory()?)
+    }
+
+    fn init(conn: Connection) -> Result<Self> {
+        conn.pragma_update(None, "foreign_keys", true)?;
+        let mut store = Self { conn };
+        store.migrate(MIGRATIONS)?;
+        Ok(store)
+    }
+
+    /// The schema version of the open database.
+    pub fn schema_version(&self) -> Result<i64> {
+        Ok(self
+            .conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))?)
+    }
+
+    fn migrate(&mut self, migrations: &[&str]) -> Result<()> {
+        let current = self.schema_version()?;
+        let known = migrations.len() as i64;
+        if current > known {
+            return Err(Error::SchemaTooNew {
+                found: current,
+                known,
+            });
+        }
+
+        let tx = self.conn.transaction()?;
+        for (index, sql) in migrations.iter().enumerate().skip(current as usize) {
+            tx.execute_batch(sql)?;
+            tx.pragma_update(None, "user_version", index as i64 + 1)?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_database_is_at_latest_schema() {
+        let store = Store::open_in_memory().unwrap();
+        assert_eq!(store.schema_version().unwrap(), MIGRATIONS.len() as i64);
+    }
+
+    #[test]
+    fn migrations_run_once_and_in_order() {
+        let mut store = Store::open_in_memory().unwrap();
+        let steps = ["CREATE TABLE t (n INTEGER);", "INSERT INTO t VALUES (1);"];
+        store.migrate(&steps).unwrap();
+        store.migrate(&steps).unwrap();
+
+        let rows: i64 = store
+            .conn
+            .query_row("SELECT COUNT(*) FROM t", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(rows, 1);
+        assert_eq!(store.schema_version().unwrap(), 2);
+    }
+
+    #[test]
+    fn refuses_a_newer_schema() {
+        let mut store = Store::open_in_memory().unwrap();
+        store.conn.pragma_update(None, "user_version", 99).unwrap();
+        assert!(matches!(
+            store.migrate(&[]),
+            Err(Error::SchemaTooNew {
+                found: 99,
+                known: 0
+            })
+        ));
+    }
+
+    #[test]
+    fn open_creates_the_file_and_parent_folders() {
+        let dir = std::env::temp_dir().join(format!("grap-test-{}", std::process::id()));
+        let path = dir.join("nested").join("grap.sqlite3");
+        Store::open(&path).unwrap();
+        assert!(path.exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

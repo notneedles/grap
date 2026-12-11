@@ -11,6 +11,9 @@ repository = "https://github.com/notneedles/grap"
 [workspace.dependencies]
 grap-core = { path = "crates/grap-core" }
 eframe = "0.38"
+directories = "6"
+rusqlite = { version = "0.44", features = ["bundled", "chrono"] }
+thiserror = "2"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
