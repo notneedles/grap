@@ -6,7 +6,7 @@
 Your data stays on your computer: there is no account and no server. Everything is kept in a local SQLite database.
 
 ## Features
-- Habits and routines with flexible schedules
+- Habits and routines with flexible schedules, grouped in lists
 - A daily view to check off what you did today
 - Goals with measurable progress
 - Streaks, history and charts to see how you're doing
@@ -35,7 +35,7 @@ Your data stays on your computer: there is no account and no server. Everything 
 ### **Phase 3: Quality of life**
 - [x] Reminders with desktop notifications (while the app is open)
 - [x] Search habits and goals from the sidebar
-- [ ] Lists to group habits in the sidebar
+- [x] Lists to group habits in the sidebar
 - [x] Settings: light/dark theme, first day of the week
 - [x] Backup: export and import as JSON
 
