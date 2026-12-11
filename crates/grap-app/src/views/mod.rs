@@ -1,5 +1,7 @@
 //! The app's screens.
 
+#[cfg(not(target_arch = "wasm32"))]
+pub mod backup;
 pub mod goals;
 pub mod habits;
 pub mod lists;

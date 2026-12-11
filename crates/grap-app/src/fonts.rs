@@ -1,21 +1,15 @@
 //! Text in the system's own interface font (Segoe UI on Windows, San
 //! Francisco on macOS, the desktop's font on Linux), in two weights.
 //!
-//! If the system has no usable font, egui's built-in one is kept.
+//! If the system has no usable font, egui's built-in one is kept. A web page
+//! can't read the system's fonts, so the browser version keeps it too.
 
 use std::sync::Arc;
 
-use eframe::egui::{self, FontData, FontDefinitions, FontFamily, FontTweak};
-use fontique::{
-    Attributes, Collection, CollectionOptions, FontStyle, FontWeight, FontWidth, GenericFamily,
-    QueryFamily, QueryFont, QueryStatus, SourceCache, SourceCacheOptions,
-};
+use eframe::egui::{self, FontData, FontDefinitions, FontFamily};
 
 /// The font family for titles: a heavier weight of the text font.
 const SEMIBOLD: &str = "semibold";
-
-const REGULAR_WEIGHT: f32 = 400.0;
-const SEMIBOLD_WEIGHT: f32 = 600.0;
 
 /// The semibold font at a given size, for titles.
 pub fn semibold(size: f32) -> egui::FontId {
@@ -24,11 +18,11 @@ pub fn semibold(size: f32) -> egui::FontId {
 
 /// Sets up the text fonts. Call once at startup, before adding other fonts.
 pub fn install(ctx: &egui::Context) {
-    let mut system = SystemFonts::load();
-    ctx.set_fonts(definitions(
-        system.font(REGULAR_WEIGHT),
-        system.font(SEMIBOLD_WEIGHT),
-    ));
+    #[cfg(not(target_arch = "wasm32"))]
+    let (regular, semibold) = system::fonts();
+    #[cfg(target_arch = "wasm32")]
+    let (regular, semibold) = (None, None);
+    ctx.set_fonts(definitions(regular, semibold));
 }
 
 /// egui's default fonts, with the given fonts (if any) in front, and a
@@ -66,63 +60,78 @@ fn definitions(regular: Option<FontData>, semibold: Option<FontData>) -> FontDef
 }
 
 /// The fonts installed on this computer.
-struct SystemFonts {
-    collection: Collection,
-    source_cache: SourceCache,
-}
+#[cfg(not(target_arch = "wasm32"))]
+mod system {
+    use eframe::egui::{self, FontData, FontTweak};
+    use fontique::{
+        Attributes, Collection, CollectionOptions, FontStyle, FontWeight, FontWidth, GenericFamily,
+        QueryFamily, QueryFont, QueryStatus, SourceCache, SourceCacheOptions,
+    };
 
-impl SystemFonts {
-    fn load() -> Self {
-        Self {
-            collection: Collection::new(CollectionOptions {
-                shared: false,
-                system_fonts: true,
-            }),
-            source_cache: SourceCache::new(SourceCacheOptions::default()),
+    /// The system's interface font, regular and semibold.
+    pub fn fonts() -> (Option<FontData>, Option<FontData>) {
+        let mut system = SystemFonts::load();
+        (system.font(400.0), system.font(600.0))
+    }
+
+    struct SystemFonts {
+        collection: Collection,
+        source_cache: SourceCache,
+    }
+
+    impl SystemFonts {
+        fn load() -> Self {
+            Self {
+                collection: Collection::new(CollectionOptions {
+                    shared: false,
+                    system_fonts: true,
+                }),
+                source_cache: SourceCache::new(SourceCacheOptions::default()),
+            }
+        }
+
+        /// The system's interface font at `weight`, if it has one that can
+        /// draw Latin text.
+        fn font(&mut self, weight: f32) -> Option<FontData> {
+            let mut query = self.collection.query(&mut self.source_cache);
+            query.set_families(
+                [GenericFamily::SystemUi, GenericFamily::SansSerif].map(QueryFamily::Generic),
+            );
+            query.set_attributes(Attributes::new(
+                FontWidth::NORMAL,
+                FontStyle::Normal,
+                FontWeight::new(weight),
+            ));
+            let mut found = None;
+            query.matches_with(|font| {
+                if has_latin(font) {
+                    found = Some(font.clone());
+                    QueryStatus::Stop
+                } else {
+                    QueryStatus::Continue
+                }
+            });
+            let font = found?;
+
+            // A variable font holds every weight in one file: ask for ours.
+            let coords = font
+                .synthesis
+                .variation_settings()
+                .iter()
+                .map(|(tag, value)| (tag.to_be_bytes(), *value));
+            let tweak = FontTweak {
+                coords: egui::epaint::text::VariationCoords::new(coords),
+                ..FontTweak::default()
+            };
+            let (blob, _id) = font.blob.into_raw_parts();
+            Some(FontData::from_blob(blob, font.index).tweak(tweak))
         }
     }
 
-    /// The system's interface font at `weight`, if it has one that can
-    /// draw Latin text.
-    fn font(&mut self, weight: f32) -> Option<FontData> {
-        let mut query = self.collection.query(&mut self.source_cache);
-        query.set_families(
-            [GenericFamily::SystemUi, GenericFamily::SansSerif].map(QueryFamily::Generic),
-        );
-        query.set_attributes(Attributes::new(
-            FontWidth::NORMAL,
-            FontStyle::Normal,
-            FontWeight::new(weight),
-        ));
-        let mut found = None;
-        query.matches_with(|font| {
-            if has_latin(font) {
-                found = Some(font.clone());
-                QueryStatus::Stop
-            } else {
-                QueryStatus::Continue
-            }
-        });
-        let font = found?;
-
-        // A variable font holds every weight in one file: ask for ours.
-        let coords = font
-            .synthesis
-            .variation_settings()
-            .iter()
-            .map(|(tag, value)| (tag.to_be_bytes(), *value));
-        let tweak = FontTweak {
-            coords: egui::epaint::text::VariationCoords::new(coords),
-            ..FontTweak::default()
-        };
-        let (blob, _id) = font.blob.into_raw_parts();
-        Some(FontData::from_blob(blob, font.index).tweak(tweak))
+    fn has_latin(font: &QueryFont) -> bool {
+        font.charmap()
+            .is_some_and(|charmap| ['a', 'Z', '0'].iter().all(|c| charmap.map(*c).is_some()))
     }
-}
-
-fn has_latin(font: &QueryFont) -> bool {
-    font.charmap()
-        .is_some_and(|charmap| ['a', 'Z', '0'].iter().all(|c| charmap.map(*c).is_some()))
 }
 
 #[cfg(test)]

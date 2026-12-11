@@ -57,6 +57,8 @@ pub struct GrapApp {
     /// The list picked in the sidebar; `None` shows all habits.
     list: Option<ListId>,
     notice: Option<String>,
+    /// The store's revision when it was last saved.
+    saved: u64,
     cache: Cache,
     lists: ListsSidebar,
     habits: HabitsView,
@@ -82,6 +84,7 @@ impl GrapApp {
 
         Self {
             view: View::default(),
+            saved: store.as_ref().map_or(0, Store::revision),
             store,
             settings,
             search: String::new(),
@@ -252,6 +255,15 @@ impl eframe::App for GrapApp {
                     View::Settings => self.settings_view.ui(ui, &mut cx),
                 }
             });
+
+        if let Ok(store) = &mut self.store
+            && store.revision() != self.saved
+        {
+            self.saved = store.revision();
+            if let Err(error) = crate::storage::save(store) {
+                self.notice = Some(error);
+            }
+        }
     }
 }
 

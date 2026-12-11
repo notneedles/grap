@@ -4,18 +4,13 @@ mod app;
 mod cache;
 mod fonts;
 mod icons;
+mod storage;
 mod theme;
 mod views;
 mod widgets;
 
-use std::path::PathBuf;
-
-use grap_core::Store;
-
+#[cfg(not(target_arch = "wasm32"))]
 fn main() -> eframe::Result {
-    let store = database_path()
-        .and_then(|path| Store::open(&path).map_err(|e| format!("{e} ({})", path.display())));
-
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_title(grap_core::APP_NAME)
@@ -27,17 +22,33 @@ fn main() -> eframe::Result {
     eframe::run_native(
         grap_core::APP_NAME,
         options,
-        Box::new(|cc| Ok(Box::new(app::GrapApp::new(cc, store)))),
+        Box::new(|cc| Ok(Box::new(app::GrapApp::new(cc, storage::open())))),
     )
 }
 
-/// Where the database lives: `GRAP_DB` if set, otherwise the OS data folder
-/// (for example `%APPDATA%\grap\data` on Windows).
-fn database_path() -> Result<PathBuf, String> {
-    if let Some(path) = std::env::var_os("GRAP_DB") {
-        return Ok(PathBuf::from(path));
-    }
-    directories::ProjectDirs::from("", "", "grap")
-        .map(|dirs| dirs.data_dir().join(grap_core::DB_FILE_NAME))
-        .ok_or_else(|| "could not find a home folder to store your data in".to_owned())
+/// In a browser: draws the app on the page's canvas.
+#[cfg(target_arch = "wasm32")]
+fn main() {
+    use eframe::wasm_bindgen::JsCast as _;
+
+    wasm_bindgen_futures::spawn_local(async {
+        let canvas = eframe::web_sys::window()
+            .and_then(|window| window.document())
+            .and_then(|document| document.get_element_by_id("app"))
+            .and_then(|element| {
+                element
+                    .dyn_into::<eframe::web_sys::HtmlCanvasElement>()
+                    .ok()
+            })
+            .expect("the page has a canvas with the id \"app\"");
+
+        eframe::WebRunner::new()
+            .start(
+                canvas,
+                eframe::WebOptions::default(),
+                Box::new(|cc| Ok(Box::new(app::GrapApp::new(cc, storage::open())))),
+            )
+            .await
+            .expect("the app starts");
+    });
 }

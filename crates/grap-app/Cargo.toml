@@ -1,6 +1,6 @@
 [package]
 name = "grap-app"
-description = "G.R.A.P. desktop app"
+description = "G.R.A.P. app, for the desktop and the browser"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,13 +14,20 @@ path = "src/main.rs"
 grap-core.workspace = true
 eframe.workspace = true
 chrono.workspace = true
-directories.workspace = true
 egui_extras.workspace = true
 egui_plot.workspace = true
-fontique.workspace = true
-rfd.workspace = true
 jiff.workspace = true
 lucide-icons.workspace = true
+
+# A web page has no data folder, system fonts or file dialogs.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+directories.workspace = true
+fontique.workspace = true
+rfd.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+base64.workspace = true
+wasm-bindgen-futures.workspace = true
 
 [lints]
 workspace = true
