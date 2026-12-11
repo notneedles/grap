@@ -2,10 +2,15 @@ use eframe::egui;
 use grap_core::{ListId, Settings, Store};
 
 use crate::cache::Cache;
+use crate::icons::{self, Icon};
 use crate::views::{
     Cx, goals::GoalsView, habits::HabitsView, lists::ListsSidebar, progress::ProgressView,
     settings::SettingsView, today::TodayView,
 };
+use crate::widgets::sidebar_item;
+
+/// The widest the content gets, however wide the window is.
+const CONTENT_WIDTH: f32 = 760.0;
 
 /// The screens reachable from the sidebar.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -21,6 +26,16 @@ pub enum View {
 impl View {
     /// The screens listed at the top of the sidebar. Settings sits at the bottom.
     pub const MAIN: [View; 4] = [View::Today, View::Habits, View::Goals, View::Progress];
+
+    pub fn icon(self) -> Icon {
+        match self {
+            View::Today => Icon::CalendarCheck,
+            View::Habits => Icon::Repeat,
+            View::Goals => Icon::Target,
+            View::Progress => Icon::ChartColumn,
+            View::Settings => Icon::Settings,
+        }
+    }
 
     pub fn label(self) -> &'static str {
         match self {
@@ -83,23 +98,30 @@ impl GrapApp {
     }
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(12.0);
-        ui.heading(grap_core::APP_NAME);
-        ui.label(
-            egui::RichText::new("Goal Routine And Progress")
-                .small()
-                .weak(),
-        );
-        ui.add_space(12.0);
-        self.search_box(ui);
+        ui.add_space(16.0);
+        ui.horizontal(|ui| {
+            ui.add_space(6.0);
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                ui.label(egui::RichText::new(grap_core::APP_NAME).size(19.0).strong());
+                ui.label(
+                    egui::RichText::new("Goal Routine And Progress")
+                        .small()
+                        .weak(),
+                );
+            });
+        });
         ui.add_space(10.0);
+        self.search_box(ui);
+        ui.add_space(8.0);
+        ui.spacing_mut().item_spacing.y = 2.0;
 
         for view in View::MAIN {
             self.nav_button(ui, view);
         }
 
         if let Ok(store) = &self.store {
-            ui.add_space(12.0);
+            ui.add_space(16.0);
             // Leave room for Settings below, however many lists there are.
             egui::ScrollArea::vertical()
                 .max_height((ui.available_height() - 48.0).max(0.0))
@@ -118,36 +140,43 @@ impl GrapApp {
         });
     }
 
+    /// A rounded field with a magnifier, and a cross to clear it.
     fn search_box(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            let clear_width = if self.search.is_empty() { 0.0 } else { 24.0 };
-            let typed = ui.add(
-                egui::TextEdit::singleline(&mut self.search)
-                    .hint_text("Search habits and goals")
-                    .desired_width(ui.available_width() - clear_width),
-            );
-            if !self.search.is_empty()
-                && ui
-                    .small_button("✖")
-                    .on_hover_text("Clear the search")
-                    .clicked()
-            {
-                self.search.clear();
-            }
-            // Searching from a screen without a list goes to the habits.
-            if typed.changed()
-                && !self.search.is_empty()
-                && matches!(self.view, View::Progress | View::Settings)
-            {
-                self.view = View::Habits;
-            }
+        let field = egui::Frame::new()
+            .fill(ui.visuals().faint_bg_color)
+            .corner_radius(crate::theme::CONTROL_RADIUS)
+            .inner_margin(egui::Margin::symmetric(9, 1));
+        field.show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.label(icons::sized(Icon::Search, 14.0).weak());
+                let clear_width = if self.search.is_empty() { 0.0 } else { 24.0 };
+                let typed = ui.add(
+                    egui::TextEdit::singleline(&mut self.search)
+                        .hint_text("Search")
+                        .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(0, 6)))
+                        .desired_width(ui.available_width() - clear_width),
+                );
+                if !self.search.is_empty() {
+                    let clear = egui::Button::new(icons::sized(Icon::X, 13.0).weak()).frame(false);
+                    if ui.add(clear).on_hover_text("Clear the search").clicked() {
+                        self.search.clear();
+                    }
+                }
+                // Searching from a screen without a list goes to the habits.
+                if typed.changed()
+                    && !self.search.is_empty()
+                    && matches!(self.view, View::Progress | View::Settings)
+                {
+                    self.view = View::Habits;
+                }
+            });
         });
     }
 
     fn nav_button(&mut self, ui: &mut egui::Ui, view: View) {
-        let button = egui::Button::selectable(self.view == view, view.label())
-            .min_size(egui::vec2(ui.available_width(), 34.0));
-        if ui.add(button).clicked() {
+        let selected = self.view == view;
+        if sidebar_item(ui, selected, view.icon(), view.label(), None).clicked() {
             self.view = view;
         }
     }
@@ -191,6 +220,15 @@ impl eframe::App for GrapApp {
         egui::CentralPanel::default()
             .frame(content_frame)
             .show(ui, |ui| {
+                // A centered column: lines stay a comfortable length on wide windows.
+                let space = ui.max_rect();
+                let width = space.width().min(CONTENT_WIDTH);
+                let column = egui::Rect::from_min_size(
+                    egui::pos2(space.center().x - width / 2.0, space.top()),
+                    egui::vec2(width, space.height()),
+                );
+                let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(column));
+                let ui = &mut ui;
                 let store = match &self.store {
                     Ok(store) => store,
                     Err(error) => return startup_error(ui, error),

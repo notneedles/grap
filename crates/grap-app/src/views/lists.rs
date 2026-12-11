@@ -6,7 +6,8 @@ use std::collections::HashMap;
 use eframe::egui;
 use grap_core::{HabitList, ListId, Store};
 
-use crate::widgets::{confirm_delete, primary_button};
+use crate::icons::{self, Icon};
+use crate::widgets::{confirm_delete, dialog_buttons, primary_button, sidebar_item};
 
 #[derive(Default)]
 pub struct ListsSidebar {
@@ -70,32 +71,43 @@ impl ListsSidebar {
         }
 
         ui.horizontal(|ui| {
+            ui.add_space(8.0);
             ui.label(egui::RichText::new("LISTS").small().weak());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.small_button("+").on_hover_text("New list").clicked() {
+                let add = egui::Button::new(icons::sized(Icon::Plus, 14.0).weak())
+                    .frame_when_inactive(false);
+                if ui.add(add).on_hover_text("New list").clicked() {
                     self.editor = Some(Editor::new(None, String::new()));
                 }
             });
         });
 
         let mut picked = false;
-        if list_button(ui, selected.is_none(), "All habits", habits.len()).clicked() {
+        let all = list_button(
+            ui,
+            selected.is_none(),
+            Icon::Layers,
+            "All habits",
+            habits.len(),
+        );
+        if all.clicked() {
             *selected = None;
             picked = true;
         }
         for list in &lists {
             let count = counts.get(&list.id).copied().unwrap_or(0);
-            let button = list_button(ui, *selected == Some(list.id), &list.name, count)
+            let picked_now = *selected == Some(list.id);
+            let button = list_button(ui, picked_now, Icon::Folder, &list.name, count)
                 .on_hover_text("Right-click to rename or delete");
             if button.clicked() {
                 *selected = Some(list.id);
                 picked = true;
             }
             button.context_menu(|ui| {
-                if ui.button("Rename…").clicked() {
+                if ui.button((icons::icon(Icon::Pencil), "Rename…")).clicked() {
                     self.editor = Some(Editor::new(Some(list.id), list.name.clone()));
                 }
-                if ui.button("Delete…").clicked() {
+                if ui.button((icons::icon(Icon::Trash2), "Delete…")).clicked() {
                     self.confirm_delete = Some(list.clone());
                 }
             });
@@ -121,13 +133,16 @@ impl ListsSidebar {
     fn editor_modal(&mut self, ui: &mut egui::Ui, store: &Store) -> Option<ListId> {
         let editor = self.editor.as_mut()?;
 
-        let modal = egui::Modal::new(egui::Id::unique("list_editor")).show(ui.ctx(), |ui| {
+        let modal = crate::widgets::modal(ui, "list_editor").show(ui.ctx(), |ui| {
             ui.set_width(300.0);
-            ui.heading(if editor.id.is_some() {
-                "Rename list"
-            } else {
-                "New list"
-            });
+            crate::widgets::dialog_title(
+                ui,
+                if editor.id.is_some() {
+                    "Rename list"
+                } else {
+                    "New list"
+                },
+            );
             ui.add_space(8.0);
             let name = ui.add(
                 egui::TextEdit::singleline(&mut editor.name)
@@ -146,8 +161,8 @@ impl ListsSidebar {
             }
 
             ui.add_space(12.0);
-            ui.horizontal(|ui| {
-                if primary_button(ui, "Save").clicked() || submitted {
+            dialog_buttons(ui, |ui| {
+                if primary_button(ui, None, "Save").clicked() || submitted {
                     EditorAction::Save
                 } else if ui.button("Cancel").clicked() {
                     EditorAction::Cancel
@@ -155,7 +170,6 @@ impl ListsSidebar {
                     EditorAction::None
                 }
             })
-            .inner
         });
 
         let action = if modal.should_close() {
@@ -218,11 +232,13 @@ impl ListsSidebar {
     }
 }
 
-/// A full-width button with the list's name and its number of habits.
-fn list_button(ui: &mut egui::Ui, selected: bool, name: &str, count: usize) -> egui::Response {
-    let button = egui::Button::selectable(selected, name)
-        .right_text(egui::RichText::new(count.to_string()).weak())
-        .truncate()
-        .min_size(egui::vec2(ui.available_width(), 30.0));
-    ui.add(button)
+/// A full-width button with an icon, the list's name and its number of habits.
+fn list_button(
+    ui: &mut egui::Ui,
+    selected: bool,
+    icon: Icon,
+    name: &str,
+    count: usize,
+) -> egui::Response {
+    sidebar_item(ui, selected, icon, name, Some(count))
 }

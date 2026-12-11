@@ -1483,6 +1483,7 @@ dependencies = [
  "egui_plot",
  "grap-core",
  "jiff",
+ "lucide-icons",
  "notify-rust",
  "rfd",
 ]
@@ -2001,6 +2002,12 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
+
+[[package]]
+name = "lucide-icons"
+version = "1.89.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1e41890c65e95d103aeadb1afd58384665f3d27f63829f7b39dcfdfd6079cf2a"
 
 [[package]]
 name = "mac-notification-sys"

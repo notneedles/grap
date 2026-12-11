@@ -6,7 +6,7 @@ use grap_core::DaySummary;
 use grap_core::schedule::{short_name, week_start};
 
 use super::Cx;
-use crate::widgets::streak_text;
+use crate::widgets::{card, streak_text};
 
 /// How many weeks the calendar shows, the current one included.
 const CALENDAR_WEEKS: u64 = 20;
@@ -30,16 +30,30 @@ impl ProgressView {
         };
 
         egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.label(egui::RichText::new(overall_summary(&days, 30)).strong());
-            ui.add_space(8.0);
-            calendar(ui, &days, first);
-            ui.add_space(16.0);
-            ui.label(egui::RichText::new("Last 30 days").strong());
-            completion_chart(ui, &days[days.len().saturating_sub(30)..], today);
-            ui.add_space(16.0);
-            habit_table(ui, cx);
+            card(ui, |ui| {
+                card_title(ui, "History");
+                ui.label(
+                    egui::RichText::new(overall_summary(&days, 30))
+                        .small()
+                        .weak(),
+                );
+                ui.add_space(6.0);
+                calendar(ui, &days, first);
+            });
+            card(ui, |ui| {
+                card_title(ui, "Last 30 days");
+                let caption = "Bars show the share done each day, the line its 7-day average.";
+                ui.label(egui::RichText::new(caption).small().weak());
+                ui.add_space(6.0);
+                completion_chart(ui, &days[days.len().saturating_sub(30)..], today);
+            });
+            card(ui, |ui| habit_table(ui, cx));
         });
     }
+}
+
+fn card_title(ui: &mut egui::Ui, text: &str) {
+    ui.label(egui::RichText::new(text).size(16.0));
 }
 
 /// A bar per day for the share done, with a line for the 7-day average.
@@ -47,6 +61,7 @@ impl ProgressView {
 fn completion_chart(ui: &mut egui::Ui, days: &[DaySummary], today: NaiveDate) {
     let x_of = |date: NaiveDate| (date - today).num_days() as f64;
 
+    let accent = ui.visuals().selection.bg_fill;
     let bars: Vec<egui_plot::Bar> = days
         .iter()
         .filter_map(|day| {
@@ -54,7 +69,9 @@ fn completion_chart(ui: &mut egui::Ui, days: &[DaySummary], today: NaiveDate) {
             Some(
                 egui_plot::Bar::new(x_of(day.date), f64::from(rate) * 100.0)
                     .name(day_tooltip(day))
-                    .width(0.7),
+                    .width(0.62)
+                    .fill(accent)
+                    .stroke(egui::Stroke::NONE),
             )
         })
         .collect();
@@ -64,7 +81,6 @@ fn completion_chart(ui: &mut egui::Ui, days: &[DaySummary], today: NaiveDate) {
         .filter_map(|(day, rate)| Some([x_of(day.date), rate? * 100.0]))
         .collect();
 
-    let accent = ui.visuals().selection.bg_fill;
     let line_color = ui.visuals().strong_text_color();
     egui_plot::Plot::new("completion_chart")
         .height(180.0)
@@ -79,7 +95,8 @@ fn completion_chart(ui: &mut egui::Ui, days: &[DaySummary], today: NaiveDate) {
             let date = today + chrono::Duration::days(mark.value.round() as i64);
             date.format("%-d %b").to_string()
         })
-        .legend(egui_plot::Legend::default())
+        .show_background(false)
+        .show_grid([false, true])
         .show(ui, |plot| {
             plot.bar_chart(
                 egui_plot::BarChart::new("Done that day", bars)
@@ -168,7 +185,7 @@ fn calendar(ui: &mut egui::Ui, days: &[DaySummary], first: NaiveDate) {
     for (index, day) in days.iter().enumerate() {
         let cell = cell_rect(index);
         // A month label above the first week that starts in it.
-        if index % 7 == 0 && (index == 0 || day.date.day() <= 7) {
+        if index % 7 == 0 && day.date.day() <= 7 {
             painter.text(
                 egui::pos2(cell.min.x, rect.min.y),
                 egui::Align2::LEFT_TOP,
@@ -211,7 +228,7 @@ fn habit_table(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
         return;
     }
 
-    ui.label(egui::RichText::new("Habits").strong());
+    card_title(ui, "Habits");
     ui.add_space(4.0);
     egui::Grid::new("habit_stats")
         .num_columns(5)
