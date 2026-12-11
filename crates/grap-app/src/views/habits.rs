@@ -2,7 +2,7 @@
 
 use chrono::NaiveTime;
 use eframe::egui;
-use grap_core::{Habit, HabitDraft, HabitId};
+use grap_core::{Habit, HabitDraft, HabitId, HabitList};
 
 use super::Cx;
 use crate::widgets::{
@@ -46,20 +46,32 @@ enum EditorAction {
 
 impl HabitsView {
     pub fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Cx<'_>) {
+        let picked = cx.picked_list();
         ui.horizontal(|ui| {
             ui.heading("Habits");
+            if let Some(list) = &picked {
+                ui.label(egui::RichText::new(format!("· {}", list.name)).weak());
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button("➕ New habit").clicked() {
-                    self.editor = Some(Editor::new(None, HabitDraft::new("", cx.today)));
+                    // A habit created while a list is picked goes in that list.
+                    let mut draft = HabitDraft::new("", cx.today);
+                    draft.list = cx.list;
+                    self.editor = Some(Editor::new(None, draft));
                 }
             });
         });
         ui.add_space(8.0);
 
+        let Some(lists) = cx.load(|store| store.lists()) else {
+            return;
+        };
         let Some(mut habits) = cx.load(|store| store.habits(true)) else {
             return;
         };
-        habits.retain(|habit| matches_search(cx.search, &[&habit.name, &habit.description]));
+        habits.retain(|habit| {
+            cx.in_list(habit) && matches_search(cx.search, &[&habit.name, &habit.description])
+        });
         let (archived, active): (Vec<&Habit>, Vec<&Habit>) =
             habits.iter().partition(|habit| habit.archived);
 
@@ -67,6 +79,8 @@ impl HabitsView {
             if active.is_empty() {
                 let hint = if !cx.search.is_empty() {
                     no_match(cx.search)
+                } else if picked.is_some() && archived.is_empty() {
+                    "This list has no habits yet. Add one with \"New habit\".".to_owned()
                 } else if archived.is_empty() {
                     "No habits yet. Add one with \"New habit\".".to_owned()
                 } else {
@@ -75,7 +89,7 @@ impl HabitsView {
                 ui.label(egui::RichText::new(hint).weak());
             }
             for habit in &active {
-                self.habit_row(ui, cx, habit);
+                self.habit_row(ui, cx, habit, &lists);
             }
 
             if !archived.is_empty() {
@@ -84,17 +98,23 @@ impl HabitsView {
                     .id_salt("archived_habits")
                     .show(ui, |ui| {
                         for habit in &archived {
-                            self.habit_row(ui, cx, habit);
+                            self.habit_row(ui, cx, habit, &lists);
                         }
                     });
             }
         });
 
-        self.editor_modal(ui, cx);
+        self.editor_modal(ui, cx, &lists);
         self.delete_modal(ui, cx);
     }
 
-    fn habit_row(&mut self, ui: &mut egui::Ui, cx: &mut Cx<'_>, habit: &Habit) {
+    fn habit_row(
+        &mut self,
+        ui: &mut egui::Ui,
+        cx: &mut Cx<'_>,
+        habit: &Habit,
+        lists: &[HabitList],
+    ) {
         card(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
@@ -105,6 +125,12 @@ impl HabitsView {
                     }
                     if let Some(time) = habit.reminder {
                         details.push_str(&format!(" · reminder at {}", time.format("%H:%M")));
+                    }
+                    // With a list picked, every habit shown is in it.
+                    if cx.list.is_none()
+                        && let Some(name) = list_name(lists, habit)
+                    {
+                        details.push_str(&format!(" · in {name}"));
                     }
                     ui.label(egui::RichText::new(details).weak());
                     let (today, first_day) = (cx.today, cx.settings.first_day_of_week);
@@ -143,7 +169,7 @@ impl HabitsView {
         ui.add_space(6.0);
     }
 
-    fn editor_modal(&mut self, ui: &mut egui::Ui, cx: &mut Cx<'_>) {
+    fn editor_modal(&mut self, ui: &mut egui::Ui, cx: &mut Cx<'_>, lists: &[HabitList]) {
         let Some(editor) = &mut self.editor else {
             return;
         };
@@ -180,6 +206,24 @@ impl HabitsView {
             ui.add_space(6.0);
             ui.label("Schedule");
             schedule_editor(ui, &mut editor.draft.schedule);
+
+            if !lists.is_empty() {
+                ui.add_space(6.0);
+                ui.label("List");
+                let selected = editor
+                    .draft
+                    .list
+                    .and_then(|id| lists.iter().find(|list| list.id == id))
+                    .map_or("No list", |list| list.name.as_str());
+                egui::ComboBox::from_id_salt("habit_list")
+                    .selected_text(selected)
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut editor.draft.list, None, "No list");
+                        for list in lists {
+                            ui.selectable_value(&mut editor.draft.list, Some(list.id), &list.name);
+                        }
+                    });
+            }
 
             ui.add_space(6.0);
             ui.label("Starts on");
@@ -258,5 +302,47 @@ impl HabitsView {
             }
             self.confirm_delete = None;
         }
+    }
+}
+
+/// The name of the list a habit is in, if any.
+fn list_name<'a>(lists: &'a [HabitList], habit: &Habit) -> Option<&'a str> {
+    let id = habit.list?;
+    lists
+        .iter()
+        .find(|list| list.id == id)
+        .map(|list| list.name.as_str())
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::{NaiveDate, Utc};
+    use grap_core::{ListId, Schedule};
+
+    use super::*;
+
+    #[test]
+    fn list_name_finds_the_habits_list() {
+        let lists = [HabitList {
+            id: ListId(7),
+            name: "Morning".into(),
+            created_at: Utc::now(),
+        }];
+        let mut habit = Habit {
+            id: HabitId(1),
+            name: "Stretch".into(),
+            description: String::new(),
+            schedule: Schedule::Daily,
+            start_date: NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
+            reminder: None,
+            list: Some(ListId(7)),
+            created_at: Utc::now(),
+            archived: false,
+        };
+        assert_eq!(list_name(&lists, &habit), Some("Morning"));
+        habit.list = Some(ListId(8));
+        assert_eq!(list_name(&lists, &habit), None);
+        habit.list = None;
+        assert_eq!(list_name(&lists, &habit), None);
     }
 }

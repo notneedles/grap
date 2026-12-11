@@ -171,23 +171,41 @@ fn default_file_name(today: NaiveDate) -> String {
 /// What the picked backup holds, so the user knows what they're importing.
 fn backup_description(backup: &Backup) -> String {
     let check_ins: usize = backup.habits.iter().map(|h| h.check_ins.len()).sum();
-    format!(
-        "This backup from {} has {} and {}, with {}.",
-        backup.exported_at.format("%-d %B %Y"),
+    let mut parts = vec![
         count(backup.habits.len(), "habit"),
         count(backup.goals.len(), "goal"),
+    ];
+    if !backup.lists.is_empty() {
+        parts.insert(0, count(backup.lists.len(), "list"));
+    }
+    format!(
+        "This backup from {} has {}, with {}.",
+        backup.exported_at.format("%-d %B %Y"),
+        and_list(&parts),
         count(check_ins, "check-in"),
     )
 }
 
 fn import_message(summary: &ImportSummary) -> String {
-    format!(
-        "Imported {}, {}, {} and {}.",
+    let mut parts = vec![
         count(summary.habits, "habit"),
         count(summary.check_ins, "check-in"),
         count(summary.goals, "goal"),
         count(summary.entries, "progress entry"),
-    )
+    ];
+    if summary.lists > 0 {
+        parts.insert(0, count(summary.lists, "list"));
+    }
+    format!("Imported {}.", and_list(&parts))
+}
+
+/// "a", "a and b", "a, b and c".
+fn and_list(parts: &[String]) -> String {
+    match parts {
+        [] => String::new(),
+        [only] => only.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
 }
 
 /// "1 habit", "3 habits", "2 progress entries".
@@ -241,6 +259,23 @@ mod tests {
             import_message(&summary),
             "Imported 2 habits, 1 check-in, 1 goal and 0 progress entries."
         );
+        let summary = ImportSummary {
+            lists: 1,
+            ..summary
+        };
+        assert_eq!(
+            import_message(&summary),
+            "Imported 1 list, 2 habits, 1 check-in, 1 goal and 0 progress entries."
+        );
+    }
+
+    #[test]
+    fn and_list_joins_naturally() {
+        let parts = ["a", "b", "c"].map(String::from);
+        assert_eq!(and_list(&parts[..0]), "");
+        assert_eq!(and_list(&parts[..1]), "a");
+        assert_eq!(and_list(&parts[..2]), "a and b");
+        assert_eq!(and_list(&parts), "a, b and c");
     }
 
     #[test]
@@ -252,6 +287,17 @@ mod tests {
         assert_eq!(
             backup_description(&backup),
             "This backup from 11 December 2026 has 1 habit and 0 goals, with 2 check-ins."
+        );
+        let with_lists = Backup {
+            lists: vec![grap_core::backup::BackupList {
+                name: "Morning".into(),
+                created_at: backup.exported_at,
+            }],
+            ..backup
+        };
+        assert_eq!(
+            backup_description(&with_lists),
+            "This backup from 11 December 2026 has 1 list, 1 habit and 0 goals, with 2 check-ins."
         );
     }
 }
