@@ -1,5 +1,6 @@
 //! The app's screens.
 
+pub mod goals;
 pub mod habits;
 pub mod today;
 
