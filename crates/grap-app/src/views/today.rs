@@ -1,14 +1,11 @@
 //! The Today screen: check off the habits due on a day.
 
-use chrono::{Days, NaiveDate, Weekday};
+use chrono::{Days, NaiveDate};
 use eframe::egui;
 use grap_core::DayItem;
 
 use super::Cx;
 use crate::widgets::{card, streak_text};
-
-/// Weeks start on Monday until there is a setting for it.
-pub const FIRST_DAY_OF_WEEK: Weekday = Weekday::Mon;
 
 /// Shows today by default; the arrows step back through past days so a
 /// forgotten check-in can still be recorded.
@@ -41,7 +38,8 @@ impl TodayView {
             });
         });
 
-        let Some(items) = cx.load(|store| store.day(date, FIRST_DAY_OF_WEEK)) else {
+        let first_day = cx.settings.first_day_of_week;
+        let Some(items) = cx.load(|store| store.day(date, first_day)) else {
             return;
         };
 
@@ -91,9 +89,9 @@ fn item_row(ui: &mut egui::Ui, cx: &mut Cx<'_>, item: &DayItem, date: NaiveDate)
                 if let Some((done, wanted)) = item.week_progress {
                     details.push_str(&format!(" · {done} of {wanted} this week"));
                 }
-                let today = cx.today;
+                let (today, first_day) = (cx.today, cx.settings.first_day_of_week);
                 let streak = cx
-                    .load(|store| store.habit_stats(&item.habit, today, FIRST_DAY_OF_WEEK))
+                    .load(|store| store.habit_stats(&item.habit, today, first_day))
                     .and_then(|stats| streak_text(&stats));
                 if let Some(streak) = streak {
                     details.push_str(&format!(" · {streak}"));

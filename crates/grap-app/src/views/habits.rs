@@ -4,7 +4,6 @@ use eframe::egui;
 use grap_core::{Habit, HabitDraft, HabitId};
 
 use super::Cx;
-use super::today::FIRST_DAY_OF_WEEK;
 use crate::widgets::{card, confirm_delete, date_picker, schedule_editor, stats_summary};
 
 #[derive(Default)]
@@ -95,9 +94,8 @@ impl HabitsView {
                         details.push_str(&format!(", from {}", habit.start_date.format("%-d %b")));
                     }
                     ui.label(egui::RichText::new(details).weak());
-                    let today = cx.today;
-                    if let Some(stats) =
-                        cx.load(|store| store.habit_stats(habit, today, FIRST_DAY_OF_WEEK))
+                    let (today, first_day) = (cx.today, cx.settings.first_day_of_week);
+                    if let Some(stats) = cx.load(|store| store.habit_stats(habit, today, first_day))
                     {
                         ui.label(egui::RichText::new(stats_summary(&stats)).small().weak());
                     }

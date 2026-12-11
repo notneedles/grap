@@ -1,8 +1,9 @@
 use eframe::egui;
-use grap_core::Store;
+use grap_core::{Settings, Store};
 
 use crate::views::{
-    Cx, goals::GoalsView, habits::HabitsView, progress::ProgressView, today::TodayView,
+    Cx, goals::GoalsView, habits::HabitsView, progress::ProgressView, settings::SettingsView,
+    today::TodayView,
 };
 
 /// The screens reachable from the sidebar.
@@ -13,10 +14,12 @@ pub enum View {
     Habits,
     Goals,
     Progress,
+    Settings,
 }
 
 impl View {
-    pub const ALL: [View; 4] = [View::Today, View::Habits, View::Goals, View::Progress];
+    /// The screens listed at the top of the sidebar. Settings sits at the bottom.
+    pub const MAIN: [View; 4] = [View::Today, View::Habits, View::Goals, View::Progress];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -24,6 +27,7 @@ impl View {
             View::Habits => "Habits",
             View::Goals => "Goals",
             View::Progress => "Progress",
+            View::Settings => "Settings",
         }
     }
 }
@@ -31,23 +35,38 @@ impl View {
 pub struct GrapApp {
     view: View,
     store: Result<Store, String>,
+    settings: Settings,
     notice: Option<String>,
     habits: HabitsView,
     today: TodayView,
     goals: GoalsView,
     progress: ProgressView,
+    settings_view: SettingsView,
 }
 
 impl GrapApp {
-    pub fn new(_cc: &eframe::CreationContext<'_>, store: Result<Store, String>) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, store: Result<Store, String>) -> Self {
+        let mut notice = None;
+        let settings = match &store {
+            Ok(store) => store.settings().unwrap_or_else(|error| {
+                notice = Some(format!("Could not load your settings: {error}"));
+                Settings::default()
+            }),
+            Err(_) => Settings::default(),
+        };
+        cc.egui_ctx
+            .set_theme(crate::views::settings::egui_theme(settings.theme));
+
         Self {
             view: View::default(),
             store,
-            notice: None,
+            settings,
+            notice,
             habits: HabitsView::default(),
             today: TodayView::default(),
             goals: GoalsView::default(),
             progress: ProgressView,
+            settings_view: SettingsView,
         }
     }
 
@@ -63,12 +82,21 @@ impl GrapApp {
         ui.separator();
         ui.add_space(6.0);
 
-        for view in View::ALL {
-            let button = egui::Button::selectable(self.view == view, view.label())
-                .min_size(egui::vec2(ui.available_width(), 28.0));
-            if ui.add(button).clicked() {
-                self.view = view;
-            }
+        for view in View::MAIN {
+            self.nav_button(ui, view);
+        }
+
+        ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+            ui.add_space(12.0);
+            self.nav_button(ui, View::Settings);
+        });
+    }
+
+    fn nav_button(&mut self, ui: &mut egui::Ui, view: View) {
+        let button = egui::Button::selectable(self.view == view, view.label())
+            .min_size(egui::vec2(ui.available_width(), 28.0));
+        if ui.add(button).clicked() {
+            self.view = view;
         }
     }
 
@@ -108,6 +136,7 @@ impl eframe::App for GrapApp {
             let mut cx = Cx {
                 store,
                 today: chrono::Local::now().date_naive(),
+                settings: &mut self.settings,
                 notice: &mut self.notice,
             };
             match self.view {
@@ -115,6 +144,7 @@ impl eframe::App for GrapApp {
                 View::Habits => self.habits.ui(ui, &mut cx),
                 View::Goals => self.goals.ui(ui, &mut cx),
                 View::Progress => self.progress.ui(ui, &mut cx),
+                View::Settings => self.settings_view.ui(ui, &mut cx),
             }
         });
     }
