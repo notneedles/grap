@@ -66,7 +66,7 @@ impl GrapApp {
             today: TodayView::default(),
             goals: GoalsView::default(),
             progress: ProgressView,
-            settings_view: SettingsView,
+            settings_view: SettingsView::default(),
         }
     }
 
