@@ -61,11 +61,30 @@ const DARK: Palette = Palette {
     shadow: Color32::from_black_alpha(110),
 };
 
-/// Sets the light and dark styles. Which one shows follows the user's
+/// Sets the light and dark styles and loads the icon font. Which one shows follows the user's
 /// theme setting.
 pub fn install(ctx: &egui::Context) {
+    crate::icons::install(ctx);
     ctx.set_style_of(egui::Theme::Light, style(&LIGHT, egui::Visuals::light()));
     ctx.set_style_of(egui::Theme::Dark, style(&DARK, egui::Visuals::dark()));
+}
+
+/// The picked segment of a segmented control: raised from its track.
+pub fn segment_fill(visuals: &egui::Visuals) -> Color32 {
+    if visuals.dark_mode {
+        DARK.control_pressed
+    } else {
+        LIGHT.surface
+    }
+}
+
+/// The picked row of the sidebar: a quiet gray, not the accent.
+pub fn sidebar_selected_fill(visuals: &egui::Visuals) -> Color32 {
+    if visuals.dark_mode {
+        DARK.control
+    } else {
+        Color32::from_rgb(0xD8, 0xD8, 0xDF)
+    }
 }
 
 /// The sidebar sits a shade apart from the content.

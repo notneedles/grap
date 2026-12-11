@@ -5,6 +5,9 @@ use eframe::egui;
 use grap_core::schedule::{WEEK, short_name};
 use grap_core::{HabitStats, Schedule, StreakUnit, WeekdaySet};
 
+use crate::icons::{self, Icon};
+use crate::theme;
+
 /// Whether every word of `query` appears in at least one of `fields`,
 /// ignoring case. An empty query matches everything.
 pub fn matches_search(query: &str, fields: &[&str]) -> bool {
@@ -70,6 +73,7 @@ pub fn schedule_editor(ui: &mut egui::Ui, schedule: &mut Schedule) -> bool {
         Schedule::TimesPerWeek { .. } => 3,
     };
     let picked = egui::ComboBox::from_id_salt("schedule_kind")
+        .icon(combo_chevron)
         .width(200.0)
         .show_index(ui, &mut kind, SCHEDULE_KINDS.len(), |i| SCHEDULE_KINDS[i]);
     if picked.changed() {
@@ -127,10 +131,184 @@ pub fn card<R>(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui) -> R)
         .inner
 }
 
-/// The main action of a screen or dialog: white text on the accent color.
-pub fn primary_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
+/// The main action of a screen or dialog: white on the accent color, with
+/// an optional icon before the text.
+pub fn primary_button(ui: &mut egui::Ui, icon: Option<Icon>, text: &str) -> egui::Response {
+    let white = egui::Color32::WHITE;
     let accent = ui.visuals().selection.bg_fill;
-    ui.add(egui::Button::new(egui::RichText::new(text).color(egui::Color32::WHITE)).fill(accent))
+    let label = egui::RichText::new(text).color(white);
+    let button = match icon {
+        Some(icon) => egui::Button::new((icons::icon(icon).color(white), label)),
+        None => egui::Button::new(label),
+    };
+    ui.add(button.fill(accent))
+}
+
+/// A button with an icon before its text.
+pub fn labeled_button(ui: &mut egui::Ui, icon: Icon, text: &str) -> egui::Response {
+    ui.add(egui::Button::new((icons::icon(icon), text)))
+}
+
+/// A button that is just an icon. It has no background until hovered, so
+/// rows of them stay quiet. The tooltip says what it does.
+pub fn icon_button(ui: &mut egui::Ui, icon: Icon, tooltip: &str) -> egui::Response {
+    ui.add(
+        egui::Button::new(icons::icon(icon).weak())
+            .frame_when_inactive(false)
+            .min_size(egui::Vec2::splat(30.0)),
+    )
+    .on_hover_text(tooltip)
+}
+
+/// A full-width row of the sidebar: an accent-colored icon, a name, and an
+/// optional count on the right. The picked row gets a quiet gray fill.
+pub fn sidebar_item(
+    ui: &mut egui::Ui,
+    selected: bool,
+    icon: Icon,
+    name: &str,
+    count: Option<usize>,
+) -> egui::Response {
+    let accent = ui.visuals().selection.bg_fill;
+    let mut button = egui::Button::new((icons::icon(icon).color(accent), name))
+        .truncate()
+        .min_size(egui::vec2(ui.available_width(), 32.0));
+    if let Some(count) = count {
+        button = button.right_text(egui::RichText::new(count.to_string()).weak());
+    }
+    let button = if selected {
+        button.fill(theme::sidebar_selected_fill(ui.visuals()))
+    } else {
+        button.frame_when_inactive(false)
+    };
+    ui.add(button)
+}
+
+/// The arrow of a drop-down, as a chevron. Pass to `ComboBox::icon`.
+pub fn combo_chevron(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    visuals: &egui::style::WidgetVisuals,
+    _is_open: bool,
+) {
+    ui.painter().text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        Icon::ChevronDown.unicode(),
+        icons::font(14.0),
+        visuals.fg_stroke.color,
+    );
+}
+
+/// The arrow of a collapsible section: a chevron that points right when
+/// closed and down when open. Pass to `CollapsingHeader::icon`.
+pub fn header_chevron(ui: &mut egui::Ui, openness: f32, response: &egui::Response) {
+    let icon = if openness > 0.5 {
+        Icon::ChevronDown
+    } else {
+        Icon::ChevronRight
+    };
+    ui.painter().text(
+        response.rect.center(),
+        egui::Align2::CENTER_CENTER,
+        icon.unicode(),
+        icons::font(14.0),
+        ui.visuals().weak_text_color(),
+    );
+}
+
+/// A round check mark: an empty ring, or filled with the accent color and
+/// a tick once done. Click it to toggle.
+pub fn check_circle(ui: &mut egui::Ui, done: bool, label: &str) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(26.0), egui::Sense::click());
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, done, label));
+    if ui.is_rect_visible(rect) {
+        let visuals = ui.visuals();
+        let accent = visuals.selection.bg_fill;
+        let center = rect.center();
+        if done {
+            ui.painter().circle_filled(center, 11.0, accent);
+            ui.painter().text(
+                center,
+                egui::Align2::CENTER_CENTER,
+                Icon::Check.unicode(),
+                icons::font(14.0),
+                egui::Color32::WHITE,
+            );
+        } else {
+            let color = if response.hovered() {
+                accent
+            } else {
+                visuals.weak_text_color()
+            };
+            ui.painter()
+                .circle_stroke(center, 10.25, egui::Stroke::new(1.5, color));
+        }
+    }
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// The track of a segmented control: a rounded strip holding [`segment`]s.
+pub fn segmented<R>(ui: &mut egui::Ui, add_segments: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    egui::Frame::new()
+        .fill(ui.visuals().extreme_bg_color)
+        .corner_radius(theme::CONTROL_RADIUS)
+        .inner_margin(2.0)
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            ui.horizontal(add_segments).inner
+        })
+        .inner
+}
+
+/// One choice inside a [`segmented`] control. The picked one is raised.
+pub fn segment<'a>(
+    ui: &mut egui::Ui,
+    selected: bool,
+    atoms: impl egui::IntoAtoms<'a>,
+) -> egui::Response {
+    let button = egui::Button::new(atoms)
+        .corner_radius(theme::CONTROL_RADIUS - 2)
+        .min_size(egui::vec2(30.0, 26.0));
+    let button = if selected {
+        button.fill(theme::segment_fill(ui.visuals()))
+    } else {
+        button.frame_when_inactive(false)
+    };
+    ui.add(button)
+}
+
+/// A small heading above a group of cards, like in a settings list.
+pub fn section_title(ui: &mut egui::Ui, text: &str) {
+    ui.label(egui::RichText::new(text.to_uppercase()).small().weak());
+}
+
+/// A dialog over the app: a rounded panel with room around its contents.
+pub fn modal(ui: &egui::Ui, id_salt: &str) -> egui::Modal {
+    egui::Modal::new(egui::Id::unique(id_salt)).frame(egui::Frame::window(ui.style()))
+}
+
+/// The title at the top of a dialog.
+pub fn dialog_title(ui: &mut egui::Ui, text: &str) {
+    ui.label(egui::RichText::new(text).size(20.0));
+}
+
+/// The small caption above a field in a form.
+pub fn field_label(ui: &mut egui::Ui, text: &str) {
+    ui.label(egui::RichText::new(text).small().weak());
+}
+
+/// The row of buttons at the bottom of a dialog, lined up on the right.
+/// Add the main button first: it ends up rightmost.
+pub fn dialog_buttons<R>(ui: &mut egui::Ui, add_buttons: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    ui.horizontal(|ui| {
+        ui.with_layout(
+            egui::Layout::right_to_left(egui::Align::Center),
+            add_buttons,
+        )
+        .inner
+    })
+    .inner
 }
 
 /// A dialog asking whether to delete something. Returns `Some(true)` to
@@ -142,13 +320,13 @@ pub fn confirm_delete(
     title: &str,
     message: &str,
 ) -> Option<bool> {
-    let modal = egui::Modal::new(egui::Id::unique(id_salt)).show(ui.ctx(), |ui| {
+    let modal = modal(ui, id_salt).show(ui.ctx(), |ui| {
         ui.set_width(340.0);
-        ui.heading(title);
+        dialog_title(ui, title);
         ui.add_space(6.0);
         ui.label(message);
         ui.add_space(12.0);
-        ui.horizontal(|ui| {
+        dialog_buttons(ui, |ui| {
             // White on the error color reads well in both light and dark themes.
             let delete =
                 egui::Button::new(egui::RichText::new("Delete").color(egui::Color32::WHITE))
@@ -161,7 +339,6 @@ pub fn confirm_delete(
                 None
             }
         })
-        .inner
     });
     if modal.should_close() {
         Some(false)
@@ -201,6 +378,7 @@ pub fn date_picker(ui: &mut egui::Ui, id_salt: &str, date: &mut NaiveDate) -> eg
         egui_extras::DatePickerButton::new(&mut picked)
             .id_salt(id_salt)
             .calendar_week(false)
+            .show_icon(false)
             .format("%a %-d %b %Y"),
     );
     if let Some(new_date) = from_jiff(picked).filter(|new_date| new_date != date) {

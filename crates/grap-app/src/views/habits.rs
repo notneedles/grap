@@ -5,9 +5,10 @@ use eframe::egui;
 use grap_core::{Habit, HabitDraft, HabitId, HabitList};
 
 use super::Cx;
+use crate::icons::Icon;
 use crate::widgets::{
-    card, confirm_delete, date_picker, matches_search, no_match, primary_button, schedule_editor,
-    stats_summary, time_picker,
+    card, confirm_delete, date_picker, dialog_buttons, icon_button, matches_search, no_match,
+    primary_button, schedule_editor, stats_summary, time_picker,
 };
 
 /// The time a new reminder starts at.
@@ -53,7 +54,7 @@ impl HabitsView {
                 ui.label(egui::RichText::new(format!("· {}", list.name)).weak());
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if primary_button(ui, "+ New habit").clicked() {
+                if primary_button(ui, Some(Icon::Plus), "New habit").clicked() {
                     // A habit created while a list is picked goes in that list.
                     let mut draft = HabitDraft::new("", cx.today);
                     draft.list = cx.list;
@@ -96,6 +97,7 @@ impl HabitsView {
                 ui.add_space(12.0);
                 egui::CollapsingHeader::new(format!("Archived ({})", archived.len()))
                     .id_salt("archived_habits")
+                    .icon(crate::widgets::header_chevron)
                     .show(ui, |ui| {
                         for habit in &archived {
                             self.habit_row(ui, cx, habit, &lists);
@@ -118,7 +120,8 @@ impl HabitsView {
         card(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
-                    ui.label(egui::RichText::new(&habit.name).strong());
+                    ui.spacing_mut().item_spacing.y = 3.0;
+                    ui.label(egui::RichText::new(&habit.name).size(15.5));
                     let mut details = habit.schedule.to_string();
                     if habit.start_date > cx.today {
                         details.push_str(&format!(", from {}", habit.start_date.format("%-d %b")));
@@ -132,7 +135,7 @@ impl HabitsView {
                     {
                         details.push_str(&format!(" · in {name}"));
                     }
-                    ui.label(egui::RichText::new(details).weak());
+                    ui.label(egui::RichText::new(details).small().weak());
                     if let Some(stats) = cx.stats(habit.id) {
                         ui.label(egui::RichText::new(stats_summary(&stats)).small().weak());
                     }
@@ -142,29 +145,26 @@ impl HabitsView {
                 });
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 2.0;
                     if habit.archived {
-                        if ui.button("Delete").clicked() {
+                        if icon_button(ui, Icon::Trash2, "Delete").clicked() {
                             self.confirm_delete = Some(habit.clone());
                         }
-                        if ui.button("Restore").clicked() {
+                        if icon_button(ui, Icon::ArchiveRestore, "Restore").clicked() {
                             cx.run(|store| store.set_habit_archived(habit.id, false));
                         }
                     } else {
-                        if ui
-                            .button("Archive")
-                            .on_hover_text("Hide it from Today and keep its history")
-                            .clicked()
-                        {
+                        let archive = "Archive: hide it from Today and keep its history";
+                        if icon_button(ui, Icon::Archive, archive).clicked() {
                             cx.run(|store| store.set_habit_archived(habit.id, true));
                         }
-                        if ui.button("Edit").clicked() {
+                        if icon_button(ui, Icon::Pencil, "Edit").clicked() {
                             self.editor = Some(Editor::new(Some(habit.id), habit.into()));
                         }
                     }
                 });
             });
         });
-        ui.add_space(6.0);
     }
 
     fn editor_modal(&mut self, ui: &mut egui::Ui, cx: &mut Cx<'_>, lists: &[HabitList]) {
@@ -172,16 +172,19 @@ impl HabitsView {
             return;
         };
 
-        let modal = egui::Modal::new(egui::Id::unique("habit_editor")).show(ui.ctx(), |ui| {
+        let modal = crate::widgets::modal(ui, "habit_editor").show(ui.ctx(), |ui| {
             ui.set_width(380.0);
-            ui.heading(if editor.id.is_some() {
-                "Edit habit"
-            } else {
-                "New habit"
-            });
+            crate::widgets::dialog_title(
+                ui,
+                if editor.id.is_some() {
+                    "Edit habit"
+                } else {
+                    "New habit"
+                },
+            );
             ui.add_space(8.0);
 
-            ui.label("Name");
+            crate::widgets::field_label(ui, "Name");
             let name = ui.add(
                 egui::TextEdit::singleline(&mut editor.draft.name)
                     .hint_text("Read 20 pages")
@@ -194,7 +197,7 @@ impl HabitsView {
             let submitted = name.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
 
             ui.add_space(6.0);
-            ui.label("Notes");
+            crate::widgets::field_label(ui, "Notes");
             ui.add(
                 egui::TextEdit::multiline(&mut editor.draft.description)
                     .desired_rows(2)
@@ -202,18 +205,19 @@ impl HabitsView {
             );
 
             ui.add_space(6.0);
-            ui.label("Schedule");
+            crate::widgets::field_label(ui, "Schedule");
             schedule_editor(ui, &mut editor.draft.schedule);
 
             if !lists.is_empty() {
                 ui.add_space(6.0);
-                ui.label("List");
+                crate::widgets::field_label(ui, "List");
                 let selected = editor
                     .draft
                     .list
                     .and_then(|id| lists.iter().find(|list| list.id == id))
                     .map_or("No list", |list| list.name.as_str());
                 egui::ComboBox::from_id_salt("habit_list")
+                    .icon(crate::widgets::combo_chevron)
                     .selected_text(selected)
                     .show_ui(ui, |ui| {
                         ui.selectable_value(&mut editor.draft.list, None, "No list");
@@ -224,7 +228,7 @@ impl HabitsView {
             }
 
             ui.add_space(6.0);
-            ui.label("Starts on");
+            crate::widgets::field_label(ui, "Starts on");
             date_picker(ui, "habit_start", &mut editor.draft.start_date);
 
             ui.add_space(6.0);
@@ -249,8 +253,8 @@ impl HabitsView {
             }
 
             ui.add_space(12.0);
-            ui.horizontal(|ui| {
-                if primary_button(ui, "Save").clicked() || submitted {
+            dialog_buttons(ui, |ui| {
+                if primary_button(ui, None, "Save").clicked() || submitted {
                     EditorAction::Save
                 } else if ui.button("Cancel").clicked() {
                     EditorAction::Cancel
@@ -258,7 +262,6 @@ impl HabitsView {
                     EditorAction::None
                 }
             })
-            .inner
         });
 
         let action = if modal.should_close() {

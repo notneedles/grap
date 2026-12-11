@@ -7,7 +7,11 @@ use eframe::egui;
 use grap_core::{Goal, GoalDraft, GoalId};
 
 use super::Cx;
-use crate::widgets::{card, confirm_delete, date_picker, matches_search, no_match, primary_button};
+use crate::icons::Icon;
+use crate::widgets::{
+    card, confirm_delete, date_picker, dialog_buttons, icon_button, labeled_button, matches_search,
+    no_match, primary_button,
+};
 
 #[derive(Default)]
 pub struct GoalsView {
@@ -49,7 +53,7 @@ impl GoalsView {
         ui.horizontal(|ui| {
             ui.heading("Goals");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if primary_button(ui, "+ New goal").clicked() {
+                if primary_button(ui, Some(Icon::Plus), "New goal").clicked() {
                     self.editor = Some(Editor::new(None, GoalDraft::new("", 10.0)));
                 }
             });
@@ -82,6 +86,7 @@ impl GoalsView {
                 ui.add_space(12.0);
                 egui::CollapsingHeader::new(format!("Archived ({})", archived.len()))
                     .id_salt("archived_goals")
+                    .icon(crate::widgets::header_chevron)
                     .show(ui, |ui| {
                         for goal in &archived {
                             self.goal_row(ui, cx, goal);
@@ -97,32 +102,40 @@ impl GoalsView {
     fn goal_row(&mut self, ui: &mut egui::Ui, cx: &mut Cx<'_>, goal: &Goal) {
         card(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(&goal.name).strong());
+                ui.label(egui::RichText::new(&goal.name).size(15.5));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 2.0;
                     if goal.archived {
-                        if ui.button("Delete").clicked() {
+                        if icon_button(ui, Icon::Trash2, "Delete").clicked() {
                             self.confirm_delete = Some(goal.clone());
                         }
-                        if ui.button("Restore").clicked() {
+                        if icon_button(ui, Icon::ArchiveRestore, "Restore").clicked() {
                             cx.run(|store| store.set_goal_archived(goal.id, false));
                         }
                     } else {
-                        if ui.button("Archive").clicked() {
+                        if icon_button(ui, Icon::Archive, "Archive").clicked() {
                             cx.run(|store| store.set_goal_archived(goal.id, true));
                         }
-                        if ui.button("Edit").clicked() {
+                        if icon_button(ui, Icon::Pencil, "Edit").clicked() {
                             self.editor = Some(Editor::new(Some(goal.id), goal.into()));
                         }
                     }
                 });
             });
 
-            ui.add(
-                egui::ProgressBar::new(goal.fraction() as f32)
-                    .desired_height(22.0)
-                    .text(progress_text(goal)),
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(amount_text(goal)).weak());
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(format!("{:.0}%", goal.fraction() * 100.0));
+                });
+            });
+            ui.add(egui::ProgressBar::new(goal.fraction() as f32).desired_height(8.0));
+            ui.label(
+                egui::RichText::new(deadline_text(goal, cx.today))
+                    .small()
+                    .weak(),
             );
-            ui.label(egui::RichText::new(deadline_text(goal, cx.today)).weak());
+            ui.add_space(2.0);
 
             if !goal.archived {
                 ui.horizontal(|ui| {
@@ -132,8 +145,7 @@ impl GoalsView {
                             .speed(0.1)
                             .suffix(unit_suffix(goal)),
                     );
-                    if ui
-                        .button("Log")
+                    if labeled_button(ui, Icon::Plus, "Log")
                         .on_hover_text("Add this amount to today's progress")
                         .clicked()
                     {
@@ -145,9 +157,9 @@ impl GoalsView {
 
             egui::CollapsingHeader::new("History")
                 .id_salt(("goal_history", goal.id.0))
+                .icon(crate::widgets::header_chevron)
                 .show(ui, |ui| self.history(ui, cx, goal));
         });
-        ui.add_space(6.0);
     }
 
     fn history(&mut self, ui: &mut egui::Ui, cx: &mut Cx<'_>, goal: &Goal) {
@@ -167,11 +179,7 @@ impl GoalsView {
                     format_amount(entry.amount),
                     unit_suffix(goal)
                 ));
-                if ui
-                    .small_button("✖")
-                    .on_hover_text("Remove this entry")
-                    .clicked()
-                {
+                if icon_button(ui, Icon::X, "Remove this entry").clicked() {
                     cx.run(|store| store.delete_entry(entry.id));
                 }
             });
@@ -183,16 +191,19 @@ impl GoalsView {
             return;
         };
 
-        let modal = egui::Modal::new(egui::Id::unique("goal_editor")).show(ui.ctx(), |ui| {
+        let modal = crate::widgets::modal(ui, "goal_editor").show(ui.ctx(), |ui| {
             ui.set_width(380.0);
-            ui.heading(if editor.id.is_some() {
-                "Edit goal"
-            } else {
-                "New goal"
-            });
+            crate::widgets::dialog_title(
+                ui,
+                if editor.id.is_some() {
+                    "Edit goal"
+                } else {
+                    "New goal"
+                },
+            );
             ui.add_space(8.0);
 
-            ui.label("Name");
+            crate::widgets::field_label(ui, "Name");
             let name = ui.add(
                 egui::TextEdit::singleline(&mut editor.draft.name)
                     .hint_text("Read 12 books")
@@ -207,7 +218,7 @@ impl GoalsView {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
-                    ui.label("Target");
+                    crate::widgets::field_label(ui, "Target");
                     ui.add(
                         egui::DragValue::new(&mut editor.draft.target)
                             .speed(0.5)
@@ -215,7 +226,7 @@ impl GoalsView {
                     );
                 });
                 ui.vertical(|ui| {
-                    ui.label("Unit");
+                    crate::widgets::field_label(ui, "Unit");
                     ui.add(
                         egui::TextEdit::singleline(&mut editor.draft.unit)
                             .hint_text("books")
@@ -238,8 +249,8 @@ impl GoalsView {
             }
 
             ui.add_space(12.0);
-            ui.horizontal(|ui| {
-                if primary_button(ui, "Save").clicked() || submitted {
+            dialog_buttons(ui, |ui| {
+                if primary_button(ui, None, "Save").clicked() || submitted {
                     EditorAction::Save
                 } else if ui.button("Cancel").clicked() {
                     EditorAction::Cancel
@@ -247,7 +258,6 @@ impl GoalsView {
                     EditorAction::None
                 }
             })
-            .inner
         });
 
         let action = if modal.should_close() {
@@ -309,14 +319,13 @@ fn unit_suffix(goal: &Goal) -> String {
     }
 }
 
-/// "7 / 12 books (58%)".
-fn progress_text(goal: &Goal) -> String {
+/// "7 of 12 books".
+fn amount_text(goal: &Goal) -> String {
     format!(
-        "{} / {}{} ({:.0}%)",
+        "{} of {}{}",
         format_amount(goal.progress),
         format_amount(goal.target),
         unit_suffix(goal),
-        goal.fraction() * 100.0
     )
 }
 
@@ -377,7 +386,7 @@ mod tests {
 
     #[test]
     fn progress_reads_as_a_fraction() {
-        assert_eq!(progress_text(&goal(7.0, None)), "7 / 12 books (58%)");
+        assert_eq!(amount_text(&goal(7.0, None)), "7 of 12 books");
     }
 
     #[test]
