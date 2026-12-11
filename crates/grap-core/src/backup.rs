@@ -1,6 +1,6 @@
 //! Export everything to a JSON file and import it back.
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 
@@ -37,6 +37,9 @@ pub struct BackupHabit {
     pub description: String,
     pub schedule: Schedule,
     pub start_date: NaiveDate,
+    /// Optional, so backups made before reminders existed still load.
+    #[serde(default)]
+    pub reminder: Option<NaiveTime>,
     pub created_at: DateTime<Utc>,
     #[serde(default)]
     pub archived: bool,
@@ -123,6 +126,7 @@ impl Store {
                     description: habit.description,
                     schedule: habit.schedule,
                     start_date: habit.start_date,
+                    reminder: habit.reminder,
                     created_at: habit.created_at,
                     archived: habit.archived,
                 })
@@ -180,12 +184,14 @@ impl Store {
                 description: habit.description.clone(),
                 schedule: habit.schedule,
                 start_date: habit.start_date,
+                reminder: habit.reminder,
             }
             .validated()
             .map_err(|error| invalid_item("habit", &habit.name, error))?;
             tx.execute(
-                "INSERT INTO habits (name, description, schedule, start_date, created_at, archived)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                "INSERT INTO habits
+                 (name, description, schedule, start_date, created_at, archived, reminder)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![
                     draft.name,
                     draft.description,
@@ -193,6 +199,7 @@ impl Store {
                     draft.start_date,
                     habit.created_at,
                     habit.archived,
+                    draft.reminder,
                 ],
             )?;
             let id = tx.last_insert_rowid();
@@ -278,6 +285,7 @@ mod tests {
         let store = Store::open_in_memory().unwrap();
         let mut draft = HabitDraft::new("Read", d(1));
         draft.schedule = Schedule::TimesPerWeek { times: 3 };
+        draft.reminder = NaiveTime::from_hms_opt(20, 30, 0);
         let read = store.add_habit(&draft).unwrap();
         store.set_done(read.id, d(2), true).unwrap();
         store.set_done(read.id, d(4), true).unwrap();
