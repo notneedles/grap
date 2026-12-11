@@ -2,6 +2,7 @@
 
 mod app;
 mod cache;
+mod fonts;
 mod icons;
 mod reminders;
 mod theme;

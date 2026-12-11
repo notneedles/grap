@@ -53,7 +53,7 @@ impl ProgressView {
 }
 
 fn card_title(ui: &mut egui::Ui, text: &str) {
-    ui.label(egui::RichText::new(text).size(16.0));
+    ui.label(egui::RichText::new(text).font(crate::fonts::semibold(16.0)));
 }
 
 /// A bar per day for the share done, with a line for the 7-day average.
