@@ -78,7 +78,7 @@ impl GoalDraft {
         }
     }
 
-    fn validated(&self) -> Result<Self> {
+    pub(crate) fn validated(&self) -> Result<Self> {
         let name = self.name.trim();
         if name.is_empty() {
             return Err(Error::Invalid("Give the goal a name."));

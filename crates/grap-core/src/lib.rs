@@ -3,6 +3,7 @@
 //! This crate has no UI dependency, so the same logic can back the desktop
 //! app today and other front ends (such as a web build) later.
 
+pub mod backup;
 pub mod day;
 mod error;
 pub mod goal;
@@ -12,6 +13,7 @@ pub mod settings;
 pub mod stats;
 mod store;
 
+pub use backup::{Backup, ImportSummary};
 pub use day::{DayItem, DaySummary, day_plan};
 pub use error::{Error, Result};
 pub use goal::{EntryId, Goal, GoalDraft, GoalEntry, GoalId};

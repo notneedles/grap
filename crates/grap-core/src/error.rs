@@ -13,6 +13,10 @@ pub enum Error {
     #[error("{0}")]
     Invalid(&'static str),
 
+    /// A backup file that can't be imported, with a message for the user.
+    #[error("{0}")]
+    InvalidBackup(String),
+
     #[error("not found")]
     NotFound,
 

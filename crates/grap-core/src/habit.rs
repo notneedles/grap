@@ -47,7 +47,7 @@ impl HabitDraft {
     }
 
     /// Trims the text fields and checks the draft can be saved.
-    fn validated(&self) -> Result<Self> {
+    pub(crate) fn validated(&self) -> Result<Self> {
         let name = self.name.trim();
         if name.is_empty() {
             return Err(Error::Invalid("Give the habit a name."));
