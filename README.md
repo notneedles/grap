@@ -1,9 +1,11 @@
 # G.R.A.P. - Goal Routine And Progress
 
 ## About
-**G.R.A.P.** is a desktop app to build habits, follow routines and reach goals. It runs on Windows, macOS and Linux from one Rust codebase, built with [egui](https://github.com/emilk/egui).
+**G.R.A.P.** is an app to build habits, follow routines and reach goals. It runs in the browser and on Windows, macOS and Linux from one Rust codebase, built with [egui](https://github.com/emilk/egui).
 
-Your data stays on your computer: there is no account and no server. Everything is kept in a local SQLite database.
+**[Try it in your browser](https://notneedles.github.io/grap/)**, nothing to install.
+
+Your data stays with you: there is no account and no server. Everything is kept in a SQLite database, in a file on your computer or in the browser's own storage for the page.
 
 ## Features
 - Habits and routines with flexible schedules, grouped in lists
@@ -40,9 +42,10 @@ Your data stays on your computer: there is no account and no server. Everything 
 ### **Phase 4: Release**
 - [ ] App icon
 - [x] Release builds for Windows, macOS and Linux on GitHub Releases
+- [x] Browser version on GitHub Pages, with a layout for phones
+- [ ] Backup in the browser version
 
 ### **Later**
-- [ ] Web version (eframe + WebAssembly)
 - [ ] Optional sync between devices
 - [ ] Gamification (badges, rewards, milestones)
 
@@ -64,7 +67,9 @@ cargo run --release -p grap-app
 On Linux, eframe needs the usual windowing and graphics libraries (for example `libxkbcommon-dev`, `libgl1-mesa-dev` and `libwayland-dev` on Debian and Ubuntu).
 
 ## Your data
-Everything is kept in one SQLite file, `grap.sqlite3`, in your data folder:
+In the browser, everything is kept in the page's local storage, so it stays in that browser on that device, and clearing the site's data erases it.
+
+On the desktop, everything is kept in one SQLite file, `grap.sqlite3`, in your data folder:
 
 | System | Folder |
 |---|---|
