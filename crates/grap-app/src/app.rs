@@ -35,7 +35,7 @@ impl GrapApp {
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
         ui.add_space(12.0);
-        ui.heading("G.R.A.P.");
+        ui.heading(grap_core::APP_NAME);
         ui.label(
             egui::RichText::new("Goal Routine And Progress")
                 .small()

@@ -1,13 +1,22 @@
-[package]
-name = "grap"
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
-description = "Goal Routine And Progress: a local-first habit and goal tracker"
 repository = "https://github.com/notneedles/grap"
 
-[dependencies]
+[workspace.dependencies]
+grap-core = { path = "crates/grap-core" }
 eframe = "0.38"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
 
 [profile.release]
 lto = "thin"
