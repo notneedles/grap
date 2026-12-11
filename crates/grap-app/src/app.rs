@@ -1,4 +1,5 @@
 use eframe::egui;
+use grap_core::Store;
 
 /// The screens reachable from the sidebar.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -23,14 +24,17 @@ impl View {
     }
 }
 
-#[derive(Default)]
 pub struct GrapApp {
     view: View,
+    store: Result<Store, String>,
 }
 
 impl GrapApp {
-    pub fn new(_cc: &eframe::CreationContext<'_>) -> Self {
-        Self::default()
+    pub fn new(_cc: &eframe::CreationContext<'_>, store: Result<Store, String>) -> Self {
+        Self {
+            view: View::default(),
+            store,
+        }
     }
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
@@ -68,6 +72,22 @@ impl eframe::App for GrapApp {
             .exact_size(200.0)
             .show(ui, |ui| self.sidebar(ui));
 
-        egui::CentralPanel::default().show(ui, |ui| self.content(ui));
+        egui::CentralPanel::default().show(ui, |ui| {
+            if let Err(error) = &self.store {
+                startup_error(ui, error);
+            } else {
+                self.content(ui);
+            }
+        });
     }
+}
+
+/// Shown instead of the app when the database could not be opened.
+fn startup_error(ui: &mut egui::Ui, error: &str) {
+    ui.add_space(24.0);
+    ui.heading("Could not open your data");
+    ui.add_space(8.0);
+    ui.label(error);
+    ui.add_space(8.0);
+    ui.label(egui::RichText::new("Your data has not been changed.").weak());
 }

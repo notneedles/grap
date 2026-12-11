@@ -2,7 +2,14 @@
 
 mod app;
 
+use std::path::PathBuf;
+
+use grap_core::Store;
+
 fn main() -> eframe::Result {
+    let store = database_path()
+        .and_then(|path| Store::open(&path).map_err(|e| format!("{e} ({})", path.display())));
+
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_title(grap_core::APP_NAME)
@@ -14,6 +21,17 @@ fn main() -> eframe::Result {
     eframe::run_native(
         grap_core::APP_NAME,
         options,
-        Box::new(|cc| Ok(Box::new(app::GrapApp::new(cc)))),
+        Box::new(|cc| Ok(Box::new(app::GrapApp::new(cc, store)))),
     )
+}
+
+/// Where the database lives: `GRAP_DB` if set, otherwise the OS data folder
+/// (for example `%APPDATA%\grap\data` on Windows).
+fn database_path() -> Result<PathBuf, String> {
+    if let Some(path) = std::env::var_os("GRAP_DB") {
+        return Ok(PathBuf::from(path));
+    }
+    directories::ProjectDirs::from("", "", "grap")
+        .map(|dirs| dirs.data_dir().join(grap_core::DB_FILE_NAME))
+        .ok_or_else(|| "could not find a home folder to store your data in".to_owned())
 }

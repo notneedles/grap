@@ -3,5 +3,14 @@
 //! This crate has no UI dependency, so the same logic can back the desktop
 //! app today and other front ends (such as a web build) later.
 
+mod error;
+mod store;
+
+pub use error::{Error, Result};
+pub use store::Store;
+
 /// The application name shown to users.
 pub const APP_NAME: &str = "G.R.A.P.";
+
+/// File name of the database inside the app's data folder.
+pub const DB_FILE_NAME: &str = "grap.sqlite3";
