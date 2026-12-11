@@ -7,12 +7,14 @@ pub mod day;
 mod error;
 pub mod habit;
 pub mod schedule;
+pub mod stats;
 mod store;
 
 pub use day::{DayItem, day_plan};
 pub use error::{Error, Result};
 pub use habit::{Habit, HabitDraft, HabitId};
 pub use schedule::{Schedule, WeekdaySet};
+pub use stats::{HabitStats, StreakUnit};
 pub use store::Store;
 
 /// The application name shown to users.
