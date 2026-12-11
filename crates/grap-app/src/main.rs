@@ -3,6 +3,7 @@
 mod app;
 mod cache;
 mod reminders;
+mod theme;
 mod views;
 mod widgets;
 
