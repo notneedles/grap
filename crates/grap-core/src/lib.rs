@@ -5,6 +5,7 @@
 
 pub mod day;
 mod error;
+pub mod goal;
 pub mod habit;
 pub mod schedule;
 pub mod stats;
@@ -12,6 +13,7 @@ mod store;
 
 pub use day::{DayItem, day_plan};
 pub use error::{Error, Result};
+pub use goal::{EntryId, Goal, GoalDraft, GoalEntry, GoalId};
 pub use habit::{Habit, HabitDraft, HabitId};
 pub use schedule::{Schedule, WeekdaySet};
 pub use stats::{HabitStats, StreakUnit};
