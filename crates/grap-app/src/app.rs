@@ -36,6 +36,8 @@ pub struct GrapApp {
     view: View,
     store: Result<Store, String>,
     settings: Settings,
+    /// The text in the sidebar's search box.
+    search: String,
     notice: Option<String>,
     habits: HabitsView,
     today: TodayView,
@@ -61,6 +63,7 @@ impl GrapApp {
             view: View::default(),
             store,
             settings,
+            search: String::new(),
             notice,
             habits: HabitsView::default(),
             today: TodayView::default(),
@@ -79,6 +82,8 @@ impl GrapApp {
                 .weak(),
         );
         ui.add_space(12.0);
+        self.search_box(ui);
+        ui.add_space(8.0);
         ui.separator();
         ui.add_space(6.0);
 
@@ -89,6 +94,32 @@ impl GrapApp {
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
             ui.add_space(12.0);
             self.nav_button(ui, View::Settings);
+        });
+    }
+
+    fn search_box(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            let clear_width = if self.search.is_empty() { 0.0 } else { 24.0 };
+            let typed = ui.add(
+                egui::TextEdit::singleline(&mut self.search)
+                    .hint_text("Search habits and goals")
+                    .desired_width(ui.available_width() - clear_width),
+            );
+            if !self.search.is_empty()
+                && ui
+                    .small_button("✖")
+                    .on_hover_text("Clear the search")
+                    .clicked()
+            {
+                self.search.clear();
+            }
+            // Searching from a screen without a list goes to the habits.
+            if typed.changed()
+                && !self.search.is_empty()
+                && matches!(self.view, View::Progress | View::Settings)
+            {
+                self.view = View::Habits;
+            }
         });
     }
 
@@ -137,6 +168,7 @@ impl eframe::App for GrapApp {
                 store,
                 today: chrono::Local::now().date_naive(),
                 settings: &mut self.settings,
+                search: &self.search,
                 notice: &mut self.notice,
             };
             match self.view {

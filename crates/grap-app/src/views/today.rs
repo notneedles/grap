@@ -5,7 +5,7 @@ use eframe::egui;
 use grap_core::DayItem;
 
 use super::Cx;
-use crate::widgets::{card, streak_text};
+use crate::widgets::{card, matches_search, no_match, streak_text};
 
 /// Shows today by default; the arrows step back through past days so a
 /// forgotten check-in can still be recorded.
@@ -60,8 +60,18 @@ impl TodayView {
             return;
         }
 
+        // The summary above counts the whole day; the search only narrows the list.
+        let shown: Vec<&DayItem> = items
+            .iter()
+            .filter(|item| matches_search(cx.search, &[&item.habit.name, &item.habit.description]))
+            .collect();
+        if shown.is_empty() {
+            ui.label(egui::RichText::new(no_match(cx.search)).weak());
+            return;
+        }
+
         egui::ScrollArea::vertical().show(ui, |ui| {
-            for item in &items {
+            for item in shown {
                 item_row(ui, cx, item, date);
                 ui.add_space(6.0);
             }
