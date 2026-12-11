@@ -1,49 +1,58 @@
 # G.R.A.P. - Goal Routine And Progress
 
 ## About
-**G.R.A.P.** is a full-stack web application designed to help users track and improve their habits and routines. Built with the powerful Rust stack (Axum, Askama, SurrealDb), modern frontend technologies like HTMX, TailwindCSS, **G.R.A.P.** provides an interactive, dynamic experience to visualize and manage personal growth.
+**G.R.A.P.** is a desktop app to build habits, follow routines and reach goals. It runs on Windows, macOS and Linux from one Rust codebase, built with [egui](https://github.com/emilk/egui).
+
+Your data stays on your computer: there is no account and no server. Everything is kept in a local SQLite database.
 
 ## Features
-- Web User Interface
-- Effortless Activities Tracking
-- Progress Monitoring
+- Habits and routines with flexible schedules
+- A daily view to check off what you did today
+- Goals with measurable progress
+- Streaks, history and charts to see how you're doing
 
 ## Roadmap
 
-Here’s a high-level roadmap for the ongoing development of **G.R.A.P.**:
+### **Phase 0: New foundation**
+- [ ] Replace the old web stack (Axum, Askama, SurrealDB, HTMX, Tailwind) with an eframe/egui desktop app
+- [ ] Split into a Cargo workspace: `grap-core` (logic and storage) and `grap-app` (UI)
+- [ ] Continuous integration on Windows, macOS and Linux (format, lint, tests)
 
-### **Phase 1: Initial Release**
-- [x] Implement basic habit and goal tracking functionality
-- [x] Build a dynamic user interface with HTMX and TailwindCSS
-- [x] Setup Rust backend with Axum and Askama
-- [x] Implement SurrealDB for data storage
+### **Phase 1: Core tracking**
+- [ ] Local SQLite storage with migrations
+- [ ] Habits: create, edit, archive and delete
+- [ ] Schedules: every day, chosen weekdays, every N days, N times a week
+- [ ] Today view: check off the habits due today
+- [ ] Goals with a target, a unit and an optional deadline
 
-### **Phase 2: User Authentication**
-- [x] Add user registration and login functionality
-- [x] Secure user data with proper authentication mechanisms
-- [ ] Implement user-specific dashboards
+### **Phase 2: Progress**
+- [ ] Streaks and completion rates
+- [ ] History calendar
+- [ ] Progress charts
 
-### **Phase 3: Advanced Features**
-- [ ] Add support for recurring goals and habits
-- [ ] Implement progress visualizations (charts, graphs)
-- [ ] Improve task reminders and notifications
+### **Phase 3: Quality of life**
+- [ ] Reminders with desktop notifications
+- [ ] Search and lists in the sidebar
+- [ ] Settings: light/dark theme, first day of the week
+- [ ] Backup: export and import as JSON
 
-### **Phase 4: Performance & Optimization**
-- [ ] Optimize Rust backend for faster performance
-- [ ] Enhance database queries for scalability
-- [ ] Conduct load testing and ensure stability under heavy usage
+### **Phase 4: Release**
+- [ ] App icon
+- [ ] Release builds for Windows, macOS and Linux on GitHub Releases
 
-### **Phase 5: Mobile & Cross-Platform Support**
-- [ ] Make the web app fully responsive on mobile devices
-- [ ] Explore potential for building mobile apps (React Native, Flutter, etc.)
+### **Later**
+- [ ] Web version (eframe + WebAssembly)
+- [ ] Optional sync between devices
+- [ ] Gamification (badges, rewards, milestones)
 
-### **Future Enhancements**
-- [ ] Social sharing features for users to share progress
-- [ ] Integration with other productivity tools (e.g., Google Calendar, Todoist)
-- [ ] Gamification features (badges, rewards, milestones)
+## Building
+You need a recent stable [Rust toolchain](https://rustup.rs/).
+
+```sh
+cargo run --release
+```
+
+On Linux, eframe needs the usual windowing and graphics libraries (for example `libxkbcommon-dev`, `libgl1-mesa-dev` and `libwayland-dev` on Debian and Ubuntu).
 
 ## Contributing
-Contributions are welcome! If you encounter any bugs, have suggestions for improvements, or would like to contribute new features, please open an issue or submit a pull request.
-
-## Credit
-Icons are from [Bootstrap Icons](https://icons.getbootstrap.com/)
+Contributions are welcome! If you find a bug or have an idea, please open an issue or a pull request.
