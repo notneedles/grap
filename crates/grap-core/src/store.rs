@@ -9,11 +9,11 @@ use crate::error::{Error, Result};
 /// Schema migrations, applied in order. The database's `user_version` pragma
 /// records how many have run. Never edit a migration once released: add a
 /// new one instead.
-const MIGRATIONS: &[&str] = &[];
+const MIGRATIONS: &[&str] = &[include_str!("migrations/001_habits.sql")];
 
 /// A handle to the local database.
 pub struct Store {
-    conn: Connection,
+    pub(crate) conn: Connection,
 }
 
 impl Store {
@@ -78,7 +78,10 @@ mod tests {
 
     #[test]
     fn migrations_run_once_and_in_order() {
-        let mut store = Store::open_in_memory().unwrap();
+        // A bare database, without the app's own migrations applied.
+        let mut store = Store {
+            conn: Connection::open_in_memory().unwrap(),
+        };
         let steps = ["CREATE TABLE t (n INTEGER);", "INSERT INTO t VALUES (1);"];
         store.migrate(&steps).unwrap();
         store.migrate(&steps).unwrap();

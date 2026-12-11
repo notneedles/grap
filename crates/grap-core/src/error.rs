@@ -9,6 +9,13 @@ pub enum Error {
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
 
+    /// Input that can't be saved, with a message for the user.
+    #[error("{0}")]
+    Invalid(&'static str),
+
+    #[error("not found")]
+    NotFound,
+
     #[error(
         "the database was created by a newer version of G.R.A.P. (schema {found}, this version knows up to {known})"
     )]
