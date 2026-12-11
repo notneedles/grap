@@ -49,7 +49,7 @@ Your data stays on your computer: there is no account and no server. Everything 
 You need a recent stable [Rust toolchain](https://rustup.rs/).
 
 ```sh
-cargo run --release
+cargo run --release -p grap-app
 ```
 
 On Linux, eframe needs the usual windowing and graphics libraries (for example `libxkbcommon-dev`, `libgl1-mesa-dev` and `libwayland-dev` on Debian and Ubuntu).

@@ -1370,11 +1370,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "grap"
+name = "grap-app"
 version = "0.1.0"
 dependencies = [
  "eframe",
+ "grap-core",
 ]
+
+[[package]]
+name = "grap-core"
+version = "0.1.0"
 
 [[package]]
 name = "guillotiere"
