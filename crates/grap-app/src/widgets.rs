@@ -3,7 +3,38 @@
 use chrono::{Datelike, NaiveDate};
 use eframe::egui;
 use grap_core::schedule::{WEEK, short_name};
-use grap_core::{Schedule, WeekdaySet};
+use grap_core::{HabitStats, Schedule, StreakUnit, WeekdaySet};
+
+/// A short streak label such as "5 in a row" or "3 weeks in a row", or
+/// `None` when there is no streak going.
+pub fn streak_text(stats: &HabitStats) -> Option<String> {
+    match (stats.current_streak, stats.unit) {
+        (0, _) => None,
+        (n, StreakUnit::Times) => Some(format!("{n} in a row")),
+        (1, StreakUnit::Weeks) => Some("1 week in a row".to_owned()),
+        (n, StreakUnit::Weeks) => Some(format!("{n} weeks in a row")),
+    }
+}
+
+/// A one-line summary of a habit's stats for lists.
+pub fn stats_summary(stats: &HabitStats) -> String {
+    let mut parts = Vec::new();
+    if let Some(streak) = streak_text(stats) {
+        parts.push(streak);
+    }
+    if stats.best_streak > stats.current_streak {
+        parts.push(format!("best {}", stats.best_streak));
+    }
+    if let Some(rate) = stats.completion_rate {
+        parts.push(format!("{:.0}% in the last 30 days", rate * 100.0));
+    }
+    match stats.total_done {
+        0 => parts.push("not done yet".to_owned()),
+        1 => parts.push("done once".to_owned()),
+        n => parts.push(format!("done {n} times")),
+    }
+    parts.join(" · ")
+}
 
 const SCHEDULE_KINDS: [&str; 4] = [
     "Every day",
@@ -114,6 +145,40 @@ fn from_jiff(date: jiff::civil::Date) -> Option<NaiveDate> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn stats(current: u32, best: u32, rate: Option<f32>, total: u32) -> HabitStats {
+        HabitStats {
+            unit: StreakUnit::Times,
+            current_streak: current,
+            best_streak: best,
+            total_done: total,
+            completion_rate: rate,
+        }
+    }
+
+    #[test]
+    fn streaks_read_naturally() {
+        assert_eq!(streak_text(&stats(0, 4, None, 4)), None);
+        assert_eq!(streak_text(&stats(5, 5, None, 5)).unwrap(), "5 in a row");
+        let weekly = HabitStats {
+            unit: StreakUnit::Weeks,
+            ..stats(1, 1, None, 3)
+        };
+        assert_eq!(streak_text(&weekly).unwrap(), "1 week in a row");
+    }
+
+    #[test]
+    fn summary_skips_what_does_not_apply() {
+        assert_eq!(stats_summary(&stats(0, 0, None, 0)), "not done yet");
+        assert_eq!(
+            stats_summary(&stats(3, 7, Some(0.8), 20)),
+            "3 in a row · best 7 · 80% in the last 30 days · done 20 times"
+        );
+        assert_eq!(
+            stats_summary(&stats(2, 2, Some(1.0), 1)),
+            "2 in a row · 100% in the last 30 days · done once"
+        );
+    }
 
     #[test]
     fn dates_convert_both_ways() {

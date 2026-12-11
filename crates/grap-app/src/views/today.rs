@@ -5,7 +5,7 @@ use eframe::egui;
 use grap_core::DayItem;
 
 use super::Cx;
-use crate::widgets::card;
+use crate::widgets::{card, streak_text};
 
 /// Weeks start on Monday until there is a setting for it.
 pub const FIRST_DAY_OF_WEEK: Weekday = Weekday::Mon;
@@ -90,6 +90,13 @@ fn item_row(ui: &mut egui::Ui, cx: &mut Cx<'_>, item: &DayItem, date: NaiveDate)
                 let mut details = item.habit.schedule.to_string();
                 if let Some((done, wanted)) = item.week_progress {
                     details.push_str(&format!(" · {done} of {wanted} this week"));
+                }
+                let today = cx.today;
+                let streak = cx
+                    .load(|store| store.habit_stats(&item.habit, today, FIRST_DAY_OF_WEEK))
+                    .and_then(|stats| streak_text(&stats));
+                if let Some(streak) = streak {
+                    details.push_str(&format!(" · {streak}"));
                 }
                 ui.label(egui::RichText::new(details).weak());
             });
