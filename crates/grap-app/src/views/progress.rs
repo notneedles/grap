@@ -1,0 +1,225 @@
+//! The Progress screen: a history calendar and stats per habit.
+
+use chrono::{Datelike, Days, NaiveDate, Weekday};
+use eframe::egui;
+use grap_core::DaySummary;
+use grap_core::schedule::{short_name, week_start};
+
+use super::Cx;
+use super::today::FIRST_DAY_OF_WEEK;
+use crate::widgets::streak_text;
+
+/// How many weeks the calendar shows, the current one included.
+const CALENDAR_WEEKS: u64 = 20;
+const CELL: f32 = 14.0;
+const GAP: f32 = 3.0;
+const LABEL_WIDTH: f32 = 32.0;
+const MONTH_ROW: f32 = 16.0;
+
+#[derive(Default)]
+pub struct ProgressView;
+
+impl ProgressView {
+    pub fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Cx<'_>) {
+        ui.heading("Progress");
+        ui.add_space(8.0);
+
+        let today = cx.today;
+        let first = calendar_start(today, CALENDAR_WEEKS, FIRST_DAY_OF_WEEK);
+        let Some(days) = cx.load(|store| store.daily_summaries(first, today, FIRST_DAY_OF_WEEK))
+        else {
+            return;
+        };
+
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            ui.label(egui::RichText::new(overall_summary(&days, 30)).strong());
+            ui.add_space(8.0);
+            calendar(ui, &days, first);
+            ui.add_space(16.0);
+            habit_table(ui, cx);
+        });
+    }
+}
+
+/// The first day shown: the start of the week `weeks - 1` weeks before today's.
+fn calendar_start(today: NaiveDate, weeks: u64, first_day_of_week: Weekday) -> NaiveDate {
+    week_start(today, first_day_of_week) - Days::new((weeks - 1) * 7)
+}
+
+/// "Last 30 days: 41 of 50 done (82%)", over the last `window` days.
+fn overall_summary(days: &[DaySummary], window: usize) -> String {
+    let recent = &days[days.len().saturating_sub(window)..];
+    let due: u32 = recent.iter().map(|day| day.due).sum();
+    let done: u32 = recent.iter().map(|day| day.done).sum();
+    if due == 0 {
+        return format!("Last {window} days: nothing was due yet.");
+    }
+    let percent = done as f32 / due as f32 * 100.0;
+    format!("Last {window} days: {done} of {due} done ({percent:.0}%)")
+}
+
+/// One square per day, a column per week, colored by how much was done.
+fn calendar(ui: &mut egui::Ui, days: &[DaySummary], first: NaiveDate) {
+    let weeks = days.len().div_ceil(7);
+    let size = egui::vec2(
+        LABEL_WIDTH + weeks as f32 * (CELL + GAP),
+        MONTH_ROW + 7.0 * (CELL + GAP),
+    );
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let painter = ui.painter_at(rect);
+    let visuals = ui.visuals();
+    let text_color = visuals.weak_text_color();
+    let font = egui::FontId::proportional(10.0);
+    let empty = visuals
+        .faint_bg_color
+        .lerp_to_gamma(visuals.weak_text_color(), 0.15);
+    let full = visuals.selection.bg_fill;
+
+    let origin = rect.min + egui::vec2(LABEL_WIDTH, MONTH_ROW);
+    let cell_rect = |index: usize| {
+        let (week, weekday) = (index / 7, index % 7);
+        egui::Rect::from_min_size(
+            origin + egui::vec2(week as f32 * (CELL + GAP), weekday as f32 * (CELL + GAP)),
+            egui::vec2(CELL, CELL),
+        )
+    };
+
+    // Weekday labels on every other row, so they don't crowd.
+    for row in (0..7).step_by(2) {
+        let day = first + Days::new(row as u64);
+        let y = origin.y + row as f32 * (CELL + GAP) + CELL / 2.0;
+        painter.text(
+            egui::pos2(rect.min.x, y),
+            egui::Align2::LEFT_CENTER,
+            short_name(day.weekday()),
+            font.clone(),
+            text_color,
+        );
+    }
+
+    let mut hovered = None;
+    for (index, day) in days.iter().enumerate() {
+        let cell = cell_rect(index);
+        // A month label above the first week that starts in it.
+        if index % 7 == 0 && (index == 0 || day.date.day() <= 7) {
+            painter.text(
+                egui::pos2(cell.min.x, rect.min.y),
+                egui::Align2::LEFT_TOP,
+                day.date.format("%b"),
+                font.clone(),
+                text_color,
+            );
+        }
+        let color = match day.rate() {
+            None => empty,
+            Some(rate) => empty.lerp_to_gamma(full, 0.25 + 0.75 * rate),
+        };
+        painter.rect_filled(cell, 2.0, color);
+        if response.hover_pos().is_some_and(|pos| cell.contains(pos)) {
+            hovered = Some(day);
+        }
+    }
+
+    if let Some(day) = hovered {
+        response.on_hover_text_at_pointer(day_tooltip(day));
+    }
+}
+
+/// "Fri 11 Dec: 3 of 4 done".
+fn day_tooltip(day: &DaySummary) -> String {
+    let date = day.date.format("%a %-d %b");
+    if day.due == 0 {
+        format!("{date}: nothing due")
+    } else {
+        format!("{date}: {} of {} done", day.done, day.due)
+    }
+}
+
+fn habit_table(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
+    let Some(habits) = cx.load(|store| store.habits(false)) else {
+        return;
+    };
+    if habits.is_empty() {
+        ui.label(egui::RichText::new("Add habits to see their progress here.").weak());
+        return;
+    }
+
+    ui.label(egui::RichText::new("Habits").strong());
+    ui.add_space(4.0);
+    let today = cx.today;
+    egui::Grid::new("habit_stats")
+        .num_columns(5)
+        .striped(true)
+        .spacing([16.0, 6.0])
+        .show(ui, |ui| {
+            for heading in ["Habit", "Streak", "Best", "Last 30 days", "Total"] {
+                ui.label(egui::RichText::new(heading).weak());
+            }
+            ui.end_row();
+
+            for habit in &habits {
+                let Some(stats) =
+                    cx.load(|store| store.habit_stats(habit, today, FIRST_DAY_OF_WEEK))
+                else {
+                    return;
+                };
+                ui.label(&habit.name);
+                ui.label(streak_text(&stats).unwrap_or_else(|| "–".to_owned()));
+                ui.label(stats.best_streak.to_string());
+                ui.label(
+                    stats
+                        .completion_rate
+                        .map_or_else(|| "–".to_owned(), |rate| format!("{:.0}%", rate * 100.0)),
+                );
+                ui.label(stats.total_done.to_string());
+                ui.end_row();
+            }
+        });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn d(month: u32, day: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, month, day).unwrap()
+    }
+
+    fn summary(date: NaiveDate, due: u32, done: u32) -> DaySummary {
+        DaySummary { date, due, done }
+    }
+
+    #[test]
+    fn calendar_starts_on_a_week_boundary() {
+        // Fri 11 Dec 2026; its week starts Mon 7 Dec.
+        assert_eq!(calendar_start(d(12, 11), 1, Weekday::Mon), d(12, 7));
+        assert_eq!(calendar_start(d(12, 11), 3, Weekday::Mon), d(11, 23));
+        assert_eq!(calendar_start(d(12, 11), 1, Weekday::Sun), d(12, 6));
+    }
+
+    #[test]
+    fn summary_uses_only_the_window() {
+        let days = [
+            summary(d(12, 9), 4, 0),
+            summary(d(12, 10), 2, 1),
+            summary(d(12, 11), 2, 2),
+        ];
+        assert_eq!(overall_summary(&days, 2), "Last 2 days: 3 of 4 done (75%)");
+        assert_eq!(
+            overall_summary(&[summary(d(12, 11), 0, 0)], 30),
+            "Last 30 days: nothing was due yet."
+        );
+    }
+
+    #[test]
+    fn tooltips_describe_the_day() {
+        assert_eq!(
+            day_tooltip(&summary(d(12, 11), 4, 3)),
+            "Fri 11 Dec: 3 of 4 done"
+        );
+        assert_eq!(
+            day_tooltip(&summary(d(12, 11), 0, 0)),
+            "Fri 11 Dec: nothing due"
+        );
+    }
+}
