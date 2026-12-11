@@ -72,6 +72,56 @@ impl Store {
         let check_ins = self.check_ins_between(start, start + Days::new(6))?;
         Ok(day_plan(&habits, &check_ins, date, first_day_of_week))
     }
+
+    /// How each day from `from` to `to` (both included) went, built from the
+    /// same checklist as [`Store::day`]. Only active habits are counted:
+    /// archived ones drop out of the history.
+    pub fn daily_summaries(
+        &self,
+        from: NaiveDate,
+        to: NaiveDate,
+        first_day_of_week: Weekday,
+    ) -> Result<Vec<DaySummary>> {
+        if from > to {
+            return Ok(Vec::new());
+        }
+        let habits = self.habits(false)?;
+        // Weekly quotas need the whole week around each day.
+        let check_ins = self.check_ins_between(
+            week_start(from, first_day_of_week),
+            week_start(to, first_day_of_week) + Days::new(6),
+        )?;
+        Ok(from
+            .iter_days()
+            .take_while(|date| *date <= to)
+            .map(|date| {
+                let plan = day_plan(&habits, &check_ins, date, first_day_of_week);
+                DaySummary {
+                    date,
+                    due: plan.len() as u32,
+                    done: plan.iter().filter(|item| item.done).count() as u32,
+                }
+            })
+            .collect())
+    }
+}
+
+/// How one day went across all habits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DaySummary {
+    pub date: NaiveDate,
+    /// Habits on that day's checklist.
+    pub due: u32,
+    /// How many of them were checked off.
+    pub done: u32,
+}
+
+impl DaySummary {
+    /// Share of the checklist done, from 0.0 to 1.0, or `None` when nothing
+    /// was due.
+    pub fn rate(&self) -> Option<f32> {
+        (self.due > 0).then(|| self.done as f32 / self.due as f32)
+    }
 }
 
 #[cfg(test)]
@@ -93,6 +143,69 @@ mod tests {
 
     fn names(items: &[DayItem]) -> Vec<&str> {
         items.iter().map(|item| item.habit.name.as_str()).collect()
+    }
+
+    #[test]
+    fn summaries_count_each_day() {
+        let store = Store::open_in_memory().unwrap();
+        let read = add(&store, "Read", Schedule::Daily);
+        add(
+            &store,
+            "Weekend",
+            Schedule::Weekdays {
+                days: WeekdaySet::WEEKEND,
+            },
+        );
+        store.set_done(read.id, d(11), true).unwrap();
+
+        // Fri 11, Sat 12.
+        let days = store.daily_summaries(d(11), d(12), Weekday::Mon).unwrap();
+        assert_eq!(
+            days,
+            [
+                DaySummary {
+                    date: d(11),
+                    due: 1,
+                    done: 1
+                },
+                DaySummary {
+                    date: d(12),
+                    due: 2,
+                    done: 0
+                },
+            ]
+        );
+        assert_eq!(days[0].rate(), Some(1.0));
+        assert_eq!(days[1].rate(), Some(0.0));
+    }
+
+    #[test]
+    fn summaries_handle_empty_ranges_and_days() {
+        let store = Store::open_in_memory().unwrap();
+        assert!(
+            store
+                .daily_summaries(d(12), d(11), Weekday::Mon)
+                .unwrap()
+                .is_empty()
+        );
+        let quiet = store.daily_summaries(d(11), d(11), Weekday::Mon).unwrap();
+        assert_eq!(quiet[0].due, 0);
+        assert_eq!(quiet[0].rate(), None);
+    }
+
+    #[test]
+    fn summaries_match_the_daily_checklist() {
+        let store = Store::open_in_memory().unwrap();
+        let gym = add(&store, "Gym", Schedule::TimesPerWeek { times: 2 });
+        store.set_done(gym.id, d(7), true).unwrap();
+        store.set_done(gym.id, d(8), true).unwrap();
+        let days = store.daily_summaries(d(7), d(13), Weekday::Mon).unwrap();
+        for summary in &days {
+            let plan = store.day(summary.date, Weekday::Mon).unwrap();
+            assert_eq!(summary.due as usize, plan.len(), "{}", summary.date);
+        }
+        // Quota met on Tuesday: nothing due for the rest of the week.
+        assert_eq!(days.iter().map(|s| s.due).sum::<u32>(), 2);
     }
 
     #[test]
