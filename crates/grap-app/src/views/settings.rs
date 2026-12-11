@@ -231,6 +231,7 @@ mod tests {
     #[test]
     fn import_message_lists_everything() {
         let summary = ImportSummary {
+            lists: 0,
             habits: 2,
             check_ins: 1,
             goals: 1,

@@ -90,6 +90,7 @@ mod tests {
             schedule: Schedule::Daily,
             start_date: NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
             reminder: None,
+            list: None,
             created_at: Utc::now(),
             archived: false,
         }
