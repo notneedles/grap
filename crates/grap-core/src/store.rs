@@ -9,7 +9,10 @@ use crate::error::{Error, Result};
 /// Schema migrations, applied in order. The database's `user_version` pragma
 /// records how many have run. Never edit a migration once released: add a
 /// new one instead.
-const MIGRATIONS: &[&str] = &[include_str!("migrations/001_habits.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("migrations/001_habits.sql"),
+    include_str!("migrations/002_goals.sql"),
+];
 
 /// A handle to the local database.
 pub struct Store {
