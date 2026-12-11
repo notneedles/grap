@@ -8,8 +8,9 @@ use grap_core::schedule::{short_name, week_start};
 use super::Cx;
 use crate::widgets::{card, streak_text};
 
-/// How many weeks the calendar shows, the current one included.
-const CALENDAR_WEEKS: u64 = 20;
+/// The most weeks the calendar shows, the current one included. A narrow
+/// window shows as many as fit, but always enough for the 30-day chart.
+const CALENDAR_WEEKS: std::ops::RangeInclusive<u64> = 6..=20;
 const CELL: f32 = 16.0;
 const GAP: f32 = 4.0;
 const LABEL_WIDTH: f32 = 32.0;
@@ -24,7 +25,8 @@ impl ProgressView {
         ui.add_space(8.0);
 
         let (today, first_day) = (cx.today, cx.settings.first_day_of_week);
-        let first = calendar_start(today, CALENDAR_WEEKS, first_day);
+        let weeks = weeks_that_fit(ui.available_width() - 2.0 * crate::widgets::CARD_MARGIN_X);
+        let first = calendar_start(today, weeks, first_day);
         let Some(days) = cx.summaries(first) else {
             return;
         };
@@ -123,6 +125,12 @@ fn rolling_rate(days: &[DaySummary], window: usize) -> Vec<Option<f64>> {
             (due > 0).then(|| f64::from(done) / f64::from(due))
         })
         .collect()
+}
+
+/// How many week columns fit in `width`, within the calendar's limits.
+fn weeks_that_fit(width: f32) -> u64 {
+    let fit = ((width - LABEL_WIDTH) / (CELL + GAP)).floor().max(0.0) as u64;
+    fit.clamp(*CALENDAR_WEEKS.start(), *CALENDAR_WEEKS.end())
 }
 
 /// The first day shown: the start of the week `weeks - 1` weeks before today's.
@@ -230,13 +238,20 @@ fn habit_table(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
 
     card_title(ui, "Habits");
     ui.add_space(4.0);
+    // A narrow window keeps the two columns that matter most.
+    let wide = ui.available_width() >= 440.0;
+    let headings: &[&str] = if wide {
+        &["Habit", "Streak", "Best", "Last 30 days", "Total"]
+    } else {
+        &["Habit", "Streak", "Last 30 days"]
+    };
     egui::Grid::new("habit_stats")
-        .num_columns(5)
+        .num_columns(headings.len())
         .striped(true)
         .spacing([16.0, 6.0])
         .show(ui, |ui| {
-            for heading in ["Habit", "Streak", "Best", "Last 30 days", "Total"] {
-                ui.label(egui::RichText::new(heading).weak());
+            for heading in headings {
+                ui.label(egui::RichText::new(*heading).weak());
             }
             ui.end_row();
 
@@ -246,13 +261,17 @@ fn habit_table(ui: &mut egui::Ui, cx: &mut Cx<'_>) {
                 };
                 ui.label(&habit.name);
                 ui.label(streak_text(&stats).unwrap_or_else(|| "–".to_owned()));
-                ui.label(stats.best_streak.to_string());
+                if wide {
+                    ui.label(stats.best_streak.to_string());
+                }
                 ui.label(
                     stats
                         .completion_rate
                         .map_or_else(|| "–".to_owned(), |rate| format!("{:.0}%", rate * 100.0)),
                 );
-                ui.label(stats.total_done.to_string());
+                if wide {
+                    ui.label(stats.total_done.to_string());
+                }
                 ui.end_row();
             }
         });
@@ -268,6 +287,15 @@ mod tests {
 
     fn summary(date: NaiveDate, due: u32, done: u32) -> DaySummary {
         DaySummary { date, due, done }
+    }
+
+    #[test]
+    fn the_calendar_fits_the_window() {
+        assert_eq!(weeks_that_fit(10_000.0), 20);
+        assert_eq!(weeks_that_fit(0.0), 6);
+        let ten = LABEL_WIDTH + 10.0 * (CELL + GAP);
+        assert_eq!(weeks_that_fit(ten), 10);
+        assert_eq!(weeks_that_fit(ten - 1.0), 9);
     }
 
     #[test]

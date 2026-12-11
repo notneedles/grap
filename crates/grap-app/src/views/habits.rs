@@ -114,29 +114,9 @@ impl HabitsView {
         lists: &[HabitList],
     ) {
         card(ui, |ui| {
+            // The name and the buttons share a line; the rest wraps below it.
             ui.horizontal(|ui| {
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 3.0;
-                    ui.label(egui::RichText::new(&habit.name).size(15.5));
-                    let mut details = habit.schedule.to_string();
-                    if habit.start_date > cx.today {
-                        details.push_str(&format!(", from {}", habit.start_date.format("%-d %b")));
-                    }
-                    // With a list picked, every habit shown is in it.
-                    if cx.list.is_none()
-                        && let Some(name) = list_name(lists, habit)
-                    {
-                        details.push_str(&format!(" · in {name}"));
-                    }
-                    ui.label(egui::RichText::new(details).small().weak());
-                    if let Some(stats) = cx.stats(habit.id) {
-                        ui.label(egui::RichText::new(stats_summary(&stats)).small().weak());
-                    }
-                    if !habit.description.is_empty() {
-                        ui.label(egui::RichText::new(&habit.description).small());
-                    }
-                });
-
+                ui.label(egui::RichText::new(&habit.name).size(15.5));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
                     if habit.archived {
@@ -157,6 +137,28 @@ impl HabitsView {
                     }
                 });
             });
+            ui.scope(|ui| {
+                {
+                    ui.spacing_mut().item_spacing.y = 3.0;
+                    let mut details = habit.schedule.to_string();
+                    if habit.start_date > cx.today {
+                        details.push_str(&format!(", from {}", habit.start_date.format("%-d %b")));
+                    }
+                    // With a list picked, every habit shown is in it.
+                    if cx.list.is_none()
+                        && let Some(name) = list_name(lists, habit)
+                    {
+                        details.push_str(&format!(" · in {name}"));
+                    }
+                    ui.label(egui::RichText::new(details).small().weak());
+                    if let Some(stats) = cx.stats(habit.id) {
+                        ui.label(egui::RichText::new(stats_summary(&stats)).small().weak());
+                    }
+                    if !habit.description.is_empty() {
+                        ui.label(egui::RichText::new(&habit.description).small());
+                    }
+                }
+            });
         });
     }
 
@@ -166,7 +168,7 @@ impl HabitsView {
         };
 
         let modal = crate::widgets::modal(ui, "habit_editor").show(ui.ctx(), |ui| {
-            ui.set_width(380.0);
+            ui.set_width(crate::widgets::dialog_width(ui));
             crate::widgets::dialog_title(
                 ui,
                 if editor.id.is_some() {

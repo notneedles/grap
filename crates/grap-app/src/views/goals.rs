@@ -192,7 +192,7 @@ impl GoalsView {
         };
 
         let modal = crate::widgets::modal(ui, "goal_editor").show(ui.ctx(), |ui| {
-            ui.set_width(380.0);
+            ui.set_width(crate::widgets::dialog_width(ui));
             crate::widgets::dialog_title(
                 ui,
                 if editor.id.is_some() {

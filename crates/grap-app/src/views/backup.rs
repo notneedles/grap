@@ -43,7 +43,7 @@ impl BackupSection {
         };
 
         let modal = crate::widgets::modal(ui, "confirm_import").show(ui.ctx(), |ui| {
-            ui.set_width(380.0);
+            ui.set_width(crate::widgets::dialog_width(ui));
             crate::widgets::dialog_title(ui, "Replace all your data?");
             ui.add_space(6.0);
             if let Some(description) = cx.load(|_| backup_description(backup)) {

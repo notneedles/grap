@@ -119,11 +119,14 @@ pub fn schedule_editor(ui: &mut egui::Ui, schedule: &mut Schedule) -> bool {
 
 /// A rounded box that groups one item of a list. It stands out from the
 /// background by its fill alone.
+/// The space between a card's side edges and what is in it.
+pub const CARD_MARGIN_X: f32 = 18.0;
+
 pub fn card<R>(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui) -> R) -> R {
     egui::Frame::new()
         .fill(ui.visuals().faint_bg_color)
         .corner_radius(crate::theme::CARD_RADIUS)
-        .inner_margin(egui::Margin::symmetric(18, 14))
+        .inner_margin(egui::Margin::symmetric(CARD_MARGIN_X as i8, 14))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             add_contents(ui)
@@ -286,6 +289,12 @@ pub fn section_title(ui: &mut egui::Ui, text: &str) {
 /// A dialog over the app: a rounded panel with room around its contents.
 pub fn modal(ui: &egui::Ui, id_salt: &str) -> egui::Modal {
     egui::Modal::new(egui::Id::unique(id_salt)).frame(egui::Frame::window(ui.style()))
+}
+
+/// How wide a dialog's contents are: 380 points, or less in a window too
+/// narrow for that.
+pub fn dialog_width(ui: &egui::Ui) -> f32 {
+    (ui.ctx().content_rect().width() - 64.0).clamp(200.0, 380.0)
 }
 
 /// The title at the top of a dialog.

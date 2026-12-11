@@ -73,8 +73,8 @@ impl SettingsView {
     }
 }
 
-/// One line of a settings card: what it is on the left, with an optional
-/// caption under it, and its control on the right.
+/// One line of a settings card: what it is on the left and its control on
+/// the right, with an optional caption under them.
 pub(super) fn setting_row(
     ui: &mut egui::Ui,
     title: &str,
@@ -82,22 +82,19 @@ pub(super) fn setting_row(
     add_control: impl FnOnce(&mut egui::Ui),
 ) {
     ui.horizontal(|ui| {
-        // Tall enough for any control, so the text centers against it.
+        // Tall enough for any control, so the title centers against it.
         ui.set_min_height(36.0);
-        if caption.is_empty() {
-            ui.label(title);
-        } else {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                ui.label(title);
-                ui.label(egui::RichText::new(caption).small().weak());
-            });
-        }
+        ui.label(title);
         ui.with_layout(
             egui::Layout::right_to_left(egui::Align::Center),
             add_control,
         );
     });
+    // Under the row, so it can wrap across the whole card.
+    if !caption.is_empty() {
+        ui.label(egui::RichText::new(caption).small().weak());
+        ui.add_space(4.0);
+    }
 }
 
 fn theme_icon(theme: Theme) -> Icon {
