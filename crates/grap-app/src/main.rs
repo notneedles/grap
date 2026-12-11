@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")] // no console window in release builds on Windows
 
 mod app;
+mod views;
+mod widgets;
 
 use std::path::PathBuf;
 

@@ -1,6 +1,8 @@
 use eframe::egui;
 use grap_core::Store;
 
+use crate::views::{Cx, habits::HabitsView};
+
 /// The screens reachable from the sidebar.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum View {
@@ -27,6 +29,8 @@ impl View {
 pub struct GrapApp {
     view: View,
     store: Result<Store, String>,
+    notice: Option<String>,
+    habits: HabitsView,
 }
 
 impl GrapApp {
@@ -34,6 +38,8 @@ impl GrapApp {
         Self {
             view: View::default(),
             store,
+            notice: None,
+            habits: HabitsView::default(),
         }
     }
 
@@ -58,10 +64,22 @@ impl GrapApp {
         }
     }
 
-    fn content(&mut self, ui: &mut egui::Ui) {
-        ui.heading(self.view.label());
-        ui.add_space(8.0);
-        ui.label(egui::RichText::new("Nothing here yet.").weak());
+    fn notice_bar(&mut self, ui: &mut egui::Ui) {
+        let Some(notice) = &self.notice else {
+            return;
+        };
+        let mut dismissed = false;
+        egui::Panel::bottom("notice").show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.colored_label(ui.visuals().warn_fg_color, notice);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    dismissed = ui.button("Dismiss").clicked();
+                });
+            });
+        });
+        if dismissed {
+            self.notice = None;
+        }
     }
 }
 
@@ -72,14 +90,30 @@ impl eframe::App for GrapApp {
             .exact_size(200.0)
             .show(ui, |ui| self.sidebar(ui));
 
+        self.notice_bar(ui);
+
         egui::CentralPanel::default().show(ui, |ui| {
-            if let Err(error) = &self.store {
-                startup_error(ui, error);
-            } else {
-                self.content(ui);
+            let store = match &self.store {
+                Ok(store) => store,
+                Err(error) => return startup_error(ui, error),
+            };
+            let mut cx = Cx {
+                store,
+                today: chrono::Local::now().date_naive(),
+                notice: &mut self.notice,
+            };
+            match self.view {
+                View::Habits => self.habits.ui(ui, &mut cx),
+                view => placeholder(ui, view),
             }
         });
     }
+}
+
+fn placeholder(ui: &mut egui::Ui, view: View) {
+    ui.heading(view.label());
+    ui.add_space(8.0);
+    ui.label(egui::RichText::new("Nothing here yet.").weak());
 }
 
 /// Shown instead of the app when the database could not be opened.
