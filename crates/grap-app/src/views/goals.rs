@@ -7,7 +7,7 @@ use eframe::egui;
 use grap_core::{Goal, GoalDraft, GoalId};
 
 use super::Cx;
-use crate::widgets::{card, confirm_delete, date_picker};
+use crate::widgets::{card, confirm_delete, date_picker, matches_search, no_match};
 
 #[derive(Default)]
 pub struct GoalsView {
@@ -56,18 +56,21 @@ impl GoalsView {
         });
         ui.add_space(8.0);
 
-        let Some(goals) = cx.load(|store| store.goals(true)) else {
+        let Some(mut goals) = cx.load(|store| store.goals(true)) else {
             return;
         };
+        goals.retain(|goal| matches_search(cx.search, &[&goal.name, &goal.unit]));
         let (archived, active): (Vec<&Goal>, Vec<&Goal>) =
             goals.iter().partition(|goal| goal.archived);
 
         egui::ScrollArea::vertical().show(ui, |ui| {
             if active.is_empty() {
-                let hint = if archived.is_empty() {
-                    "No goals yet. Add one with \"New goal\"."
+                let hint = if !cx.search.is_empty() {
+                    no_match(cx.search)
+                } else if archived.is_empty() {
+                    "No goals yet. Add one with \"New goal\".".to_owned()
                 } else {
-                    "No active goals. Add one, or restore an archived one."
+                    "No active goals. Add one, or restore an archived one.".to_owned()
                 };
                 ui.label(egui::RichText::new(hint).weak());
             }

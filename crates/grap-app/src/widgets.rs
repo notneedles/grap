@@ -5,6 +5,21 @@ use eframe::egui;
 use grap_core::schedule::{WEEK, short_name};
 use grap_core::{HabitStats, Schedule, StreakUnit, WeekdaySet};
 
+/// Whether every word of `query` appears in at least one of `fields`,
+/// ignoring case. An empty query matches everything.
+pub fn matches_search(query: &str, fields: &[&str]) -> bool {
+    let fields: Vec<String> = fields.iter().map(|field| field.to_lowercase()).collect();
+    query
+        .to_lowercase()
+        .split_whitespace()
+        .all(|word| fields.iter().any(|field| field.contains(word)))
+}
+
+/// "Nothing matches “run”."
+pub fn no_match(query: &str) -> String {
+    format!("Nothing matches \u{201c}{}\u{201d}.", query.trim())
+}
+
 /// A short streak label such as "5 in a row" or "3 weeks in a row", or
 /// `None` when there is no streak going.
 pub fn streak_text(stats: &HabitStats) -> Option<String> {
@@ -215,6 +230,21 @@ mod tests {
             total_done: total,
             completion_rate: rate,
         }
+    }
+
+    #[test]
+    fn search_matches_every_word_anywhere() {
+        let fields = ["Read 20 pages", "Before bed"];
+        assert!(matches_search("", &fields));
+        assert!(matches_search("read", &fields));
+        assert!(matches_search("PAGES bed", &fields));
+        assert!(!matches_search("read gym", &fields));
+        assert!(matches_search("  read   ", &fields));
+    }
+
+    #[test]
+    fn no_match_quotes_the_query() {
+        assert_eq!(no_match(" gym "), "Nothing matches \u{201c}gym\u{201d}.");
     }
 
     #[test]

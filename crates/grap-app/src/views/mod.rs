@@ -16,6 +16,8 @@ pub struct Cx<'a> {
     pub today: NaiveDate,
     /// The user's settings, as saved. The Settings screen changes them.
     pub settings: &'a mut Settings,
+    /// The text in the sidebar's search box. Lists show only what matches.
+    pub search: &'a str,
     /// A message shown at the bottom of the window, such as a failed save.
     pub notice: &'a mut Option<String>,
 }

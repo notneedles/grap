@@ -6,7 +6,8 @@ use grap_core::{Habit, HabitDraft, HabitId};
 
 use super::Cx;
 use crate::widgets::{
-    card, confirm_delete, date_picker, schedule_editor, stats_summary, time_picker,
+    card, confirm_delete, date_picker, matches_search, no_match, schedule_editor, stats_summary,
+    time_picker,
 };
 
 /// The time a new reminder starts at.
@@ -55,18 +56,21 @@ impl HabitsView {
         });
         ui.add_space(8.0);
 
-        let Some(habits) = cx.load(|store| store.habits(true)) else {
+        let Some(mut habits) = cx.load(|store| store.habits(true)) else {
             return;
         };
+        habits.retain(|habit| matches_search(cx.search, &[&habit.name, &habit.description]));
         let (archived, active): (Vec<&Habit>, Vec<&Habit>) =
             habits.iter().partition(|habit| habit.archived);
 
         egui::ScrollArea::vertical().show(ui, |ui| {
             if active.is_empty() {
-                let hint = if archived.is_empty() {
-                    "No habits yet. Add one with \"New habit\"."
+                let hint = if !cx.search.is_empty() {
+                    no_match(cx.search)
+                } else if archived.is_empty() {
+                    "No habits yet. Add one with \"New habit\".".to_owned()
                 } else {
-                    "No active habits. Add one, or restore an archived one."
+                    "No active habits. Add one, or restore an archived one.".to_owned()
                 };
                 ui.label(egui::RichText::new(hint).weak());
             }
