@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")] // no console window in release builds on Windows
 
 mod app;
+mod reminders;
 mod views;
 mod widgets;
 
@@ -9,8 +10,12 @@ use std::path::PathBuf;
 use grap_core::Store;
 
 fn main() -> eframe::Result {
-    let store = database_path()
-        .and_then(|path| Store::open(&path).map_err(|e| format!("{e} ({})", path.display())));
+    let store = database_path().and_then(|path| {
+        let store = Store::open(&path).map_err(|e| format!("{e} ({})", path.display()))?;
+        // Only once the database opened fine, so its schema is up to date.
+        reminders::spawn(path);
+        Ok(store)
+    });
 
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()

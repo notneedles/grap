@@ -1,6 +1,6 @@
 //! Small reusable widgets.
 
-use chrono::{Datelike, NaiveDate};
+use chrono::{Datelike, NaiveDate, NaiveTime, Timelike};
 use eframe::egui;
 use grap_core::schedule::{WEEK, short_name};
 use grap_core::{HabitStats, Schedule, StreakUnit, WeekdaySet};
@@ -147,6 +147,30 @@ pub fn confirm_delete(
     } else {
         modal.inner
     }
+}
+
+/// Hours and minutes as two drag-or-type fields, e.g. "20 : 05".
+pub fn time_picker(ui: &mut egui::Ui, time: &mut NaiveTime) -> egui::Response {
+    let mut hour = time.hour();
+    let mut minute = time.minute();
+    let two_digits = |value: f64, _| format!("{:02}", value as u32);
+    let hours = ui.add(
+        egui::DragValue::new(&mut hour)
+            .range(0..=23)
+            .speed(0.1)
+            .custom_formatter(two_digits),
+    );
+    ui.label(":");
+    let minutes = ui.add(
+        egui::DragValue::new(&mut minute)
+            .range(0..=59)
+            .speed(0.2)
+            .custom_formatter(two_digits),
+    );
+    if let Some(new_time) = NaiveTime::from_hms_opt(hour, minute, 0) {
+        *time = new_time;
+    }
+    hours | minutes
 }
 
 /// A button that opens a calendar to pick a date.
