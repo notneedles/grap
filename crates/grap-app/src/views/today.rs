@@ -50,6 +50,14 @@ impl TodayView {
 
         let done = items.iter().filter(|item| item.done).count();
         ui.label(egui::RichText::new(progress_summary(done, items.len())).weak());
+        if !items.is_empty() {
+            // A slim bar that fills up as the day's habits get done.
+            ui.add(
+                egui::ProgressBar::new(done as f32 / items.len() as f32)
+                    .desired_height(6.0)
+                    .desired_width(ui.available_width().min(360.0)),
+            );
+        }
         ui.add_space(8.0);
 
         if items.is_empty() {

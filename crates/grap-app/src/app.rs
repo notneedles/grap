@@ -92,9 +92,7 @@ impl GrapApp {
         );
         ui.add_space(12.0);
         self.search_box(ui);
-        ui.add_space(8.0);
-        ui.separator();
-        ui.add_space(6.0);
+        ui.add_space(10.0);
 
         for view in View::MAIN {
             self.nav_button(ui, view);
@@ -148,7 +146,7 @@ impl GrapApp {
 
     fn nav_button(&mut self, ui: &mut egui::Ui, view: View) {
         let button = egui::Button::selectable(self.view == view, view.label())
-            .min_size(egui::vec2(ui.available_width(), 28.0));
+            .min_size(egui::vec2(ui.available_width(), 34.0));
         if ui.add(button).clicked() {
             self.view = view;
         }

@@ -7,7 +7,7 @@ use eframe::egui;
 use grap_core::{Goal, GoalDraft, GoalId};
 
 use super::Cx;
-use crate::widgets::{card, confirm_delete, date_picker, matches_search, no_match};
+use crate::widgets::{card, confirm_delete, date_picker, matches_search, no_match, primary_button};
 
 #[derive(Default)]
 pub struct GoalsView {
@@ -49,7 +49,7 @@ impl GoalsView {
         ui.horizontal(|ui| {
             ui.heading("Goals");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("➕ New goal").clicked() {
+                if primary_button(ui, "+ New goal").clicked() {
                     self.editor = Some(Editor::new(None, GoalDraft::new("", 10.0)));
                 }
             });
@@ -117,7 +117,11 @@ impl GoalsView {
                 });
             });
 
-            ui.add(egui::ProgressBar::new(goal.fraction() as f32).text(progress_text(goal)));
+            ui.add(
+                egui::ProgressBar::new(goal.fraction() as f32)
+                    .desired_height(22.0)
+                    .text(progress_text(goal)),
+            );
             ui.label(egui::RichText::new(deadline_text(goal, cx.today)).weak());
 
             if !goal.archived {
@@ -235,7 +239,7 @@ impl GoalsView {
 
             ui.add_space(12.0);
             ui.horizontal(|ui| {
-                if ui.button("Save").clicked() || submitted {
+                if primary_button(ui, "Save").clicked() || submitted {
                     EditorAction::Save
                 } else if ui.button("Cancel").clicked() {
                     EditorAction::Cancel

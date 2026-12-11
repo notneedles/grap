@@ -113,18 +113,24 @@ pub fn schedule_editor(ui: &mut egui::Ui, schedule: &mut Schedule) -> bool {
     *schedule != before
 }
 
-/// A rounded box that groups one item of a list.
+/// A rounded box that groups one item of a list. It stands out from the
+/// background by its fill alone.
 pub fn card<R>(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui) -> R) -> R {
     egui::Frame::new()
         .fill(ui.visuals().faint_bg_color)
-        .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
-        .corner_radius(6.0)
-        .inner_margin(10.0)
+        .corner_radius(crate::theme::CARD_RADIUS)
+        .inner_margin(egui::Margin::symmetric(18, 14))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             add_contents(ui)
         })
         .inner
+}
+
+/// The main action of a screen or dialog: white text on the accent color.
+pub fn primary_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    let accent = ui.visuals().selection.bg_fill;
+    ui.add(egui::Button::new(egui::RichText::new(text).color(egui::Color32::WHITE)).fill(accent))
 }
 
 /// A dialog asking whether to delete something. Returns `Some(true)` to
