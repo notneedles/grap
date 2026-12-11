@@ -162,6 +162,7 @@ mod tests {
             schedule,
             start_date: start,
             reminder: None,
+            list: None,
             created_at: chrono::Utc::now(),
             archived: false,
         }

@@ -1,5 +1,7 @@
 //! Export everything to a JSON file and import it back.
 
+use std::collections::HashMap;
+
 use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
@@ -7,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::{Error, Result};
 use crate::goal::GoalDraft;
 use crate::habit::HabitDraft;
+use crate::list::{self, ListId};
 use crate::schedule::Schedule;
 use crate::settings::Settings;
 use crate::store::Store;
@@ -25,9 +28,17 @@ pub struct Backup {
     #[serde(default)]
     pub settings: Settings,
     #[serde(default)]
+    pub lists: Vec<BackupList>,
+    #[serde(default)]
     pub habits: Vec<BackupHabit>,
     #[serde(default)]
     pub goals: Vec<BackupGoal>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BackupList {
+    pub name: String,
+    pub created_at: DateTime<Utc>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -40,6 +51,9 @@ pub struct BackupHabit {
     /// Optional, so backups made before reminders existed still load.
     #[serde(default)]
     pub reminder: Option<NaiveTime>,
+    /// The name of the list it's in, one of the backup's `lists`.
+    #[serde(default)]
+    pub list: Option<String>,
     pub created_at: DateTime<Utc>,
     #[serde(default)]
     pub archived: bool,
@@ -72,6 +86,7 @@ pub struct BackupEntry {
 /// What an import brought in, to tell the user.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ImportSummary {
+    pub lists: usize,
     pub habits: usize,
     pub check_ins: usize,
     pub goals: usize,
@@ -116,6 +131,11 @@ impl Backup {
 impl Store {
     /// Collects all data into a [`Backup`].
     pub fn export_backup(&self) -> Result<Backup> {
+        let lists = self.lists()?;
+        let list_names: HashMap<ListId, &str> = lists
+            .iter()
+            .map(|list| (list.id, list.name.as_str()))
+            .collect();
         let habits = self
             .habits(true)?
             .into_iter()
@@ -127,6 +147,10 @@ impl Store {
                     schedule: habit.schedule,
                     start_date: habit.start_date,
                     reminder: habit.reminder,
+                    list: habit
+                        .list
+                        .and_then(|id| list_names.get(&id))
+                        .map(|name| (*name).to_owned()),
                     created_at: habit.created_at,
                     archived: habit.archived,
                 })
@@ -163,6 +187,13 @@ impl Store {
             version: BACKUP_VERSION,
             exported_at: Utc::now(),
             settings: self.settings()?,
+            lists: lists
+                .iter()
+                .map(|list| BackupList {
+                    name: list.name.clone(),
+                    created_at: list.created_at,
+                })
+                .collect(),
             habits,
             goals,
         })
@@ -173,11 +204,29 @@ impl Store {
     pub fn import_backup(&self, backup: &Backup) -> Result<ImportSummary> {
         let tx = self.conn.unchecked_transaction()?;
         tx.execute_batch(
-            "DELETE FROM check_ins; DELETE FROM habits;
+            "DELETE FROM check_ins; DELETE FROM habits; DELETE FROM lists;
              DELETE FROM goal_entries; DELETE FROM goals;",
         )?;
 
         let mut summary = ImportSummary::default();
+        // List names are unique ignoring case, like in the database.
+        let mut list_ids: HashMap<String, i64> = HashMap::new();
+        for list in &backup.lists {
+            let name = list::validated_name(&list.name)
+                .map_err(|error| invalid_item("list", &list.name, error))?;
+            if list_ids.contains_key(&name.to_lowercase()) {
+                return Err(Error::InvalidBackup(format!(
+                    "The list \"{name}\" appears twice."
+                )));
+            }
+            tx.execute(
+                "INSERT INTO lists (name, created_at) VALUES (?1, ?2)",
+                params![name, list.created_at],
+            )?;
+            list_ids.insert(name.to_lowercase(), tx.last_insert_rowid());
+            summary.lists += 1;
+        }
+
         for habit in &backup.habits {
             let draft = HabitDraft {
                 name: habit.name.clone(),
@@ -185,13 +234,25 @@ impl Store {
                 schedule: habit.schedule,
                 start_date: habit.start_date,
                 reminder: habit.reminder,
+                list: None,
             }
             .validated()
             .map_err(|error| invalid_item("habit", &habit.name, error))?;
+            let list_id = match &habit.list {
+                None => None,
+                Some(name) => {
+                    Some(*list_ids.get(&name.trim().to_lowercase()).ok_or_else(|| {
+                        Error::InvalidBackup(format!(
+                            "The habit \"{}\" is in a list that isn't in the backup: \"{name}\".",
+                            habit.name
+                        ))
+                    })?)
+                }
+            };
             tx.execute(
                 "INSERT INTO habits
-                 (name, description, schedule, start_date, created_at, archived, reminder)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                 (name, description, schedule, start_date, created_at, archived, reminder, list_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
                 params![
                     draft.name,
                     draft.description,
@@ -200,6 +261,7 @@ impl Store {
                     habit.created_at,
                     habit.archived,
                     draft.reminder,
+                    list_id,
                 ],
             )?;
             let id = tx.last_insert_rowid();
@@ -283,9 +345,12 @@ mod tests {
     /// A store with a bit of everything in it.
     fn filled_store() -> Store {
         let store = Store::open_in_memory().unwrap();
+        let evening = store.add_list("Evening").unwrap();
+        store.add_list("Empty").unwrap();
         let mut draft = HabitDraft::new("Read", d(1));
         draft.schedule = Schedule::TimesPerWeek { times: 3 };
         draft.reminder = NaiveTime::from_hms_opt(20, 30, 0);
+        draft.list = Some(evening.id);
         let read = store.add_habit(&draft).unwrap();
         store.set_done(read.id, d(2), true).unwrap();
         store.set_done(read.id, d(4), true).unwrap();
@@ -320,6 +385,9 @@ mod tests {
         let backup = source.export_backup().unwrap();
         assert_eq!(backup.habits.len(), 2);
         assert_eq!(backup.habits[0].check_ins, [d(2), d(4)]);
+        assert_eq!(backup.lists.len(), 2);
+        assert_eq!(backup.habits[0].list.as_deref(), Some("Evening"));
+        assert_eq!(backup.habits[1].list, None);
         assert_eq!(backup.goals[0].entries.len(), 2);
         assert_eq!(backup.goals[0].entries[0].date, d(3));
 
@@ -331,6 +399,7 @@ mod tests {
         assert_eq!(
             summary,
             ImportSummary {
+                lists: 2,
                 habits: 2,
                 check_ins: 2,
                 goals: 1,
@@ -369,6 +438,23 @@ mod tests {
     }
 
     #[test]
+    fn lists_must_match_up() {
+        let target = filled_store();
+        let mut backup = target.export_backup().unwrap();
+        backup.habits[0].list = Some("Nowhere".into());
+        let error = target.import_backup(&backup).unwrap_err();
+        assert!(matches!(&error, Error::InvalidBackup(message) if message.contains("Nowhere")));
+
+        let mut backup = target.export_backup().unwrap();
+        let mut twin = backup.lists[0].clone();
+        twin.name = twin.name.to_uppercase();
+        backup.lists.push(twin);
+        let error = target.import_backup(&backup).unwrap_err();
+        assert!(matches!(&error, Error::InvalidBackup(message) if message.contains("twice")));
+        assert_eq!(target.lists().unwrap().len(), 2);
+    }
+
+    #[test]
     fn other_files_are_refused() {
         for (json, expected) in [
             ("not json", "isn't valid JSON"),
@@ -397,6 +483,7 @@ mod tests {
         let json =
             r#"{"format": "grap-backup", "version": 1, "exported_at": "2026-12-11T10:00:00Z"}"#;
         let backup = Backup::from_json(json).unwrap();
+        assert!(backup.lists.is_empty());
         assert!(backup.habits.is_empty());
         assert!(backup.goals.is_empty());
         assert_eq!(backup.settings, Settings::default());

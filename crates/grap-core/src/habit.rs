@@ -6,6 +6,7 @@ use chrono::{DateTime, NaiveDate, NaiveTime, Timelike, Utc};
 use rusqlite::{OptionalExtension, Row, params};
 
 use crate::error::{Error, Result};
+use crate::list::ListId;
 use crate::schedule::Schedule;
 use crate::store::Store;
 
@@ -24,6 +25,8 @@ pub struct Habit {
     pub start_date: NaiveDate,
     /// When to send a reminder on days it's due, in local time.
     pub reminder: Option<NaiveTime>,
+    /// The list the habit belongs to, if any.
+    pub list: Option<ListId>,
     pub created_at: DateTime<Utc>,
     /// Archived habits are hidden from the daily view but keep their history.
     pub archived: bool,
@@ -37,6 +40,7 @@ pub struct HabitDraft {
     pub schedule: Schedule,
     pub start_date: NaiveDate,
     pub reminder: Option<NaiveTime>,
+    pub list: Option<ListId>,
 }
 
 impl HabitDraft {
@@ -47,6 +51,7 @@ impl HabitDraft {
             schedule: Schedule::default(),
             start_date,
             reminder: None,
+            list: None,
         }
     }
 
@@ -88,12 +93,13 @@ impl From<&Habit> for HabitDraft {
             schedule: habit.schedule,
             start_date: habit.start_date,
             reminder: habit.reminder,
+            list: habit.list,
         }
     }
 }
 
 const HABIT_COLUMNS: &str =
-    "id, name, description, schedule, start_date, created_at, archived, reminder";
+    "id, name, description, schedule, start_date, created_at, archived, reminder, list_id";
 
 fn habit_from_row(row: &Row<'_>) -> rusqlite::Result<Habit> {
     let schedule: String = row.get(3)?;
@@ -109,6 +115,7 @@ fn habit_from_row(row: &Row<'_>) -> rusqlite::Result<Habit> {
         created_at: row.get(5)?,
         archived: row.get(6)?,
         reminder: row.get(7)?,
+        list: row.get::<_, Option<i64>>(8)?.map(ListId),
     })
 }
 
@@ -122,8 +129,9 @@ impl Store {
         let draft = draft.validated()?;
         let created_at = Utc::now();
         self.conn.execute(
-            "INSERT INTO habits (name, description, schedule, start_date, created_at, reminder)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO habits
+             (name, description, schedule, start_date, created_at, reminder, list_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
                 draft.name,
                 draft.description,
@@ -131,6 +139,7 @@ impl Store {
                 draft.start_date,
                 created_at,
                 draft.reminder,
+                draft.list.map(|list| list.0),
             ],
         )?;
         self.habit(HabitId(self.conn.last_insert_rowid()))
@@ -141,7 +150,8 @@ impl Store {
         let draft = draft.validated()?;
         let changed = self.conn.execute(
             "UPDATE habits
-             SET name = ?2, description = ?3, schedule = ?4, start_date = ?5, reminder = ?6
+             SET name = ?2, description = ?3, schedule = ?4, start_date = ?5, reminder = ?6,
+                 list_id = ?7
              WHERE id = ?1",
             params![
                 id.0,
@@ -150,6 +160,7 @@ impl Store {
                 schedule_json(&draft.schedule),
                 draft.start_date,
                 draft.reminder,
+                draft.list.map(|list| list.0),
             ],
         )?;
         if changed == 0 {
