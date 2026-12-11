@@ -3,11 +3,13 @@
 //! This crate has no UI dependency, so the same logic can back the desktop
 //! app today and other front ends (such as a web build) later.
 
+pub mod day;
 mod error;
 pub mod habit;
 pub mod schedule;
 mod store;
 
+pub use day::{DayItem, day_plan};
 pub use error::{Error, Result};
 pub use habit::{Habit, HabitDraft, HabitId};
 pub use schedule::{Schedule, WeekdaySet};
