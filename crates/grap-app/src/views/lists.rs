@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use eframe::egui;
 use grap_core::{HabitList, ListId, Store};
 
-use crate::widgets::confirm_delete;
+use crate::widgets::{confirm_delete, primary_button};
 
 #[derive(Default)]
 pub struct ListsSidebar {
@@ -72,7 +72,7 @@ impl ListsSidebar {
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("LISTS").small().weak());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.small_button("➕").on_hover_text("New list").clicked() {
+                if ui.small_button("+").on_hover_text("New list").clicked() {
                     self.editor = Some(Editor::new(None, String::new()));
                 }
             });
@@ -147,7 +147,7 @@ impl ListsSidebar {
 
             ui.add_space(12.0);
             ui.horizontal(|ui| {
-                if ui.button("Save").clicked() || submitted {
+                if primary_button(ui, "Save").clicked() || submitted {
                     EditorAction::Save
                 } else if ui.button("Cancel").clicked() {
                     EditorAction::Cancel
@@ -223,6 +223,6 @@ fn list_button(ui: &mut egui::Ui, selected: bool, name: &str, count: usize) -> e
     let button = egui::Button::selectable(selected, name)
         .right_text(egui::RichText::new(count.to_string()).weak())
         .truncate()
-        .min_size(egui::vec2(ui.available_width(), 24.0));
+        .min_size(egui::vec2(ui.available_width(), 30.0));
     ui.add(button)
 }

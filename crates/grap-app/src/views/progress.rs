@@ -10,8 +10,8 @@ use crate::widgets::streak_text;
 
 /// How many weeks the calendar shows, the current one included.
 const CALENDAR_WEEKS: u64 = 20;
-const CELL: f32 = 14.0;
-const GAP: f32 = 3.0;
+const CELL: f32 = 16.0;
+const GAP: f32 = 4.0;
 const LABEL_WIDTH: f32 = 32.0;
 const MONTH_ROW: f32 = 16.0;
 
@@ -181,7 +181,7 @@ fn calendar(ui: &mut egui::Ui, days: &[DaySummary], first: NaiveDate) {
             None => empty,
             Some(rate) => empty.lerp_to_gamma(full, 0.25 + 0.75 * rate),
         };
-        painter.rect_filled(cell, 2.0, color);
+        painter.rect_filled(cell, 5.0, color);
         if response.hover_pos().is_some_and(|pos| cell.contains(pos)) {
             hovered = Some(day);
         }

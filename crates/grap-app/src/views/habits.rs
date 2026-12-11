@@ -6,8 +6,8 @@ use grap_core::{Habit, HabitDraft, HabitId, HabitList};
 
 use super::Cx;
 use crate::widgets::{
-    card, confirm_delete, date_picker, matches_search, no_match, schedule_editor, stats_summary,
-    time_picker,
+    card, confirm_delete, date_picker, matches_search, no_match, primary_button, schedule_editor,
+    stats_summary, time_picker,
 };
 
 /// The time a new reminder starts at.
@@ -53,7 +53,7 @@ impl HabitsView {
                 ui.label(egui::RichText::new(format!("· {}", list.name)).weak());
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("➕ New habit").clicked() {
+                if primary_button(ui, "+ New habit").clicked() {
                     // A habit created while a list is picked goes in that list.
                     let mut draft = HabitDraft::new("", cx.today);
                     draft.list = cx.list;
@@ -250,7 +250,7 @@ impl HabitsView {
 
             ui.add_space(12.0);
             ui.horizontal(|ui| {
-                if ui.button("Save").clicked() || submitted {
+                if primary_button(ui, "Save").clicked() || submitted {
                     EditorAction::Save
                 } else if ui.button("Cancel").clicked() {
                     EditorAction::Cancel
