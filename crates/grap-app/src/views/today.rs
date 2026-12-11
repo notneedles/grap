@@ -1,0 +1,135 @@
+//! The Today screen: check off the habits due on a day.
+
+use chrono::{Days, NaiveDate, Weekday};
+use eframe::egui;
+use grap_core::DayItem;
+
+use super::Cx;
+use crate::widgets::card;
+
+/// Weeks start on Monday until there is a setting for it.
+pub const FIRST_DAY_OF_WEEK: Weekday = Weekday::Mon;
+
+/// Shows today by default; the arrows step back through past days so a
+/// forgotten check-in can still be recorded.
+#[derive(Default)]
+pub struct TodayView {
+    days_back: u64,
+}
+
+impl TodayView {
+    pub fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Cx<'_>) {
+        let date = cx.today - Days::new(self.days_back);
+
+        ui.horizontal(|ui| {
+            ui.heading(day_title(date, cx.today));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let at_today = self.days_back == 0;
+                if ui
+                    .add_enabled(!at_today, egui::Button::new("▶"))
+                    .on_hover_text("Next day")
+                    .clicked()
+                {
+                    self.days_back -= 1;
+                }
+                if ui.button("◀").on_hover_text("Previous day").clicked() {
+                    self.days_back += 1;
+                }
+                if !at_today && ui.button("Today").clicked() {
+                    self.days_back = 0;
+                }
+            });
+        });
+
+        let Some(items) = cx.load(|store| store.day(date, FIRST_DAY_OF_WEEK)) else {
+            return;
+        };
+
+        let done = items.iter().filter(|item| item.done).count();
+        ui.label(egui::RichText::new(progress_summary(done, items.len())).weak());
+        ui.add_space(8.0);
+
+        if items.is_empty() {
+            let has_habits = cx
+                .load(|store| store.habits(false))
+                .is_some_and(|habits| !habits.is_empty());
+            let hint = if has_habits {
+                "Nothing is due on this day."
+            } else {
+                "No habits yet. Add some on the Habits screen."
+            };
+            ui.label(egui::RichText::new(hint).weak());
+            return;
+        }
+
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            for item in &items {
+                item_row(ui, cx, item, date);
+                ui.add_space(6.0);
+            }
+        });
+    }
+}
+
+fn item_row(ui: &mut egui::Ui, cx: &mut Cx<'_>, item: &DayItem, date: NaiveDate) {
+    card(ui, |ui| {
+        ui.horizontal(|ui| {
+            let mut done = item.done;
+            if ui.checkbox(&mut done, "").changed() {
+                let id = item.habit.id;
+                cx.run(|store| store.set_done(id, date, done));
+            }
+
+            ui.vertical(|ui| {
+                let mut name = egui::RichText::new(&item.habit.name).strong();
+                if item.done {
+                    name = name.strikethrough().weak();
+                }
+                ui.label(name);
+
+                let mut details = item.habit.schedule.to_string();
+                if let Some((done, wanted)) = item.week_progress {
+                    details.push_str(&format!(" · {done} of {wanted} this week"));
+                }
+                ui.label(egui::RichText::new(details).weak());
+            });
+        });
+    });
+}
+
+/// "Today", "Yesterday", or the date written out.
+fn day_title(date: NaiveDate, today: NaiveDate) -> String {
+    match (today - date).num_days() {
+        0 => "Today".to_owned(),
+        1 => "Yesterday".to_owned(),
+        _ => date.format("%A %-d %B").to_string(),
+    }
+}
+
+fn progress_summary(done: usize, total: usize) -> String {
+    match (done, total) {
+        (_, 0) => String::new(),
+        (done, total) if done == total => format!("All {total} done. Nice work!"),
+        (done, total) => format!("{done} of {total} done"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn titles_name_recent_days() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 11).unwrap();
+        assert_eq!(day_title(today, today), "Today");
+        assert_eq!(day_title(today - Days::new(1), today), "Yesterday");
+        assert_eq!(day_title(today - Days::new(3), today), "Tuesday 8 December");
+    }
+
+    #[test]
+    fn summary_counts_what_is_done() {
+        assert_eq!(progress_summary(0, 0), "");
+        assert_eq!(progress_summary(1, 3), "1 of 3 done");
+        assert_eq!(progress_summary(3, 3), "All 3 done. Nice work!");
+    }
+}
