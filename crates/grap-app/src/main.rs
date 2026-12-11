@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")] // no console window in release builds on Windows
 
 mod app;
+mod cache;
 mod reminders;
 mod views;
 mod widgets;

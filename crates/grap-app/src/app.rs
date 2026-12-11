@@ -1,6 +1,7 @@
 use eframe::egui;
 use grap_core::{ListId, Settings, Store};
 
+use crate::cache::Cache;
 use crate::views::{
     Cx, goals::GoalsView, habits::HabitsView, lists::ListsSidebar, progress::ProgressView,
     settings::SettingsView, today::TodayView,
@@ -41,6 +42,7 @@ pub struct GrapApp {
     /// The list picked in the sidebar; `None` shows all habits.
     list: Option<ListId>,
     notice: Option<String>,
+    cache: Cache,
     lists: ListsSidebar,
     habits: HabitsView,
     today: TodayView,
@@ -69,6 +71,7 @@ impl GrapApp {
             search: String::new(),
             list: None,
             notice,
+            cache: Cache::default(),
             lists: ListsSidebar::default(),
             habits: HabitsView::default(),
             today: TodayView::default(),
@@ -189,6 +192,7 @@ impl eframe::App for GrapApp {
                 settings: &mut self.settings,
                 search: &self.search,
                 list: self.list,
+                cache: &mut self.cache,
                 notice: &mut self.notice,
             };
             match self.view {

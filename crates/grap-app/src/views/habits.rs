@@ -133,9 +133,7 @@ impl HabitsView {
                         details.push_str(&format!(" · in {name}"));
                     }
                     ui.label(egui::RichText::new(details).weak());
-                    let (today, first_day) = (cx.today, cx.settings.first_day_of_week);
-                    if let Some(stats) = cx.load(|store| store.habit_stats(habit, today, first_day))
-                    {
+                    if let Some(stats) = cx.stats(habit.id) {
                         ui.label(egui::RichText::new(stats_summary(&stats)).small().weak());
                     }
                     if !habit.description.is_empty() {
