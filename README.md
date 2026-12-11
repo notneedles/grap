@@ -41,12 +41,22 @@ Your data stays on your computer: there is no account and no server. Everything 
 
 ### **Phase 4: Release**
 - [ ] App icon
-- [ ] Release builds for Windows, macOS and Linux on GitHub Releases
+- [x] Release builds for Windows, macOS and Linux on GitHub Releases
 
 ### **Later**
 - [ ] Web version (eframe + WebAssembly)
 - [ ] Optional sync between devices
 - [ ] Gamification (badges, rewards, milestones)
+
+## Download
+Get the latest version for Windows, macOS (Apple silicon or Intel) or Linux from the [Releases page](https://github.com/notneedles/grap/releases/latest), unpack it and run `grap`.
+
+The builds are not code-signed yet:
+- **Windows:** SmartScreen may warn about an unknown app. Choose **More info → Run anyway**.
+- **macOS:** Gatekeeper blocks apps downloaded from the internet. Right-click `grap` and choose **Open**, or run `xattr -d com.apple.quarantine grap` in the unpacked folder.
+- **Linux:** you need the usual GTK, Wayland and X11 libraries, which most desktops already have.
+
+Reminders only fire while the app is open.
 
 ## Building
 You need a recent stable [Rust toolchain](https://rustup.rs/).
