@@ -1,7 +1,9 @@
 use eframe::egui;
 use grap_core::Store;
 
-use crate::views::{Cx, goals::GoalsView, habits::HabitsView, today::TodayView};
+use crate::views::{
+    Cx, goals::GoalsView, habits::HabitsView, progress::ProgressView, today::TodayView,
+};
 
 /// The screens reachable from the sidebar.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -33,6 +35,7 @@ pub struct GrapApp {
     habits: HabitsView,
     today: TodayView,
     goals: GoalsView,
+    progress: ProgressView,
 }
 
 impl GrapApp {
@@ -44,6 +47,7 @@ impl GrapApp {
             habits: HabitsView::default(),
             today: TodayView::default(),
             goals: GoalsView::default(),
+            progress: ProgressView,
         }
     }
 
@@ -110,16 +114,10 @@ impl eframe::App for GrapApp {
                 View::Today => self.today.ui(ui, &mut cx),
                 View::Habits => self.habits.ui(ui, &mut cx),
                 View::Goals => self.goals.ui(ui, &mut cx),
-                view => placeholder(ui, view),
+                View::Progress => self.progress.ui(ui, &mut cx),
             }
         });
     }
-}
-
-fn placeholder(ui: &mut egui::Ui, view: View) {
-    ui.heading(view.label());
-    ui.add_space(8.0);
-    ui.label(egui::RichText::new("Nothing here yet.").weak());
 }
 
 /// Shown instead of the app when the database could not be opened.

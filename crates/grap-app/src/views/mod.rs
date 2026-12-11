@@ -2,6 +2,7 @@
 
 pub mod goals;
 pub mod habits;
+pub mod progress;
 pub mod today;
 
 use chrono::NaiveDate;
