@@ -61,6 +61,7 @@ impl GrapApp {
             }),
             Err(_) => Settings::default(),
         };
+        crate::theme::install(&cc.egui_ctx);
         cc.egui_ctx
             .set_theme(crate::views::settings::egui_theme(settings.theme));
 
@@ -174,35 +175,45 @@ impl GrapApp {
 
 impl eframe::App for GrapApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let sidebar_frame = egui::Frame::new()
+            .fill(crate::theme::sidebar_fill(ui.visuals()))
+            .inner_margin(egui::Margin::symmetric(12, 4));
         egui::Panel::left("sidebar")
             .resizable(false)
-            .exact_size(200.0)
+            .exact_size(220.0)
+            .show_separator_line(false)
+            .frame(sidebar_frame)
             .show(ui, |ui| self.sidebar(ui));
 
         self.notice_bar(ui);
 
-        egui::CentralPanel::default().show(ui, |ui| {
-            let store = match &self.store {
-                Ok(store) => store,
-                Err(error) => return startup_error(ui, error),
-            };
-            let mut cx = Cx {
-                store,
-                today: chrono::Local::now().date_naive(),
-                settings: &mut self.settings,
-                search: &self.search,
-                list: self.list,
-                cache: &mut self.cache,
-                notice: &mut self.notice,
-            };
-            match self.view {
-                View::Today => self.today.ui(ui, &mut cx),
-                View::Habits => self.habits.ui(ui, &mut cx),
-                View::Goals => self.goals.ui(ui, &mut cx),
-                View::Progress => self.progress.ui(ui, &mut cx),
-                View::Settings => self.settings_view.ui(ui, &mut cx),
-            }
-        });
+        let content_frame = egui::Frame::new()
+            .fill(ui.visuals().panel_fill)
+            .inner_margin(egui::Margin::symmetric(28, 20));
+        egui::CentralPanel::default()
+            .frame(content_frame)
+            .show(ui, |ui| {
+                let store = match &self.store {
+                    Ok(store) => store,
+                    Err(error) => return startup_error(ui, error),
+                };
+                let mut cx = Cx {
+                    store,
+                    today: chrono::Local::now().date_naive(),
+                    settings: &mut self.settings,
+                    search: &self.search,
+                    list: self.list,
+                    cache: &mut self.cache,
+                    notice: &mut self.notice,
+                };
+                match self.view {
+                    View::Today => self.today.ui(ui, &mut cx),
+                    View::Habits => self.habits.ui(ui, &mut cx),
+                    View::Goals => self.goals.ui(ui, &mut cx),
+                    View::Progress => self.progress.ui(ui, &mut cx),
+                    View::Settings => self.settings_view.ui(ui, &mut cx),
+                }
+            });
     }
 }
 
