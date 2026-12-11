@@ -1,13 +1,17 @@
 //! The Settings screen.
 
+use chrono::NaiveDate;
 use eframe::egui;
-use grap_core::Theme;
 use grap_core::schedule::{WEEK, full_name};
+use grap_core::{Backup, ImportSummary, Theme};
 
 use super::Cx;
 
 #[derive(Default)]
-pub struct SettingsView;
+pub struct SettingsView {
+    /// A backup the user picked, waiting for them to confirm the import.
+    pending_import: Option<Backup>,
+}
 
 impl SettingsView {
     pub fn ui(&mut self, ui: &mut egui::Ui, cx: &mut Cx<'_>) {
@@ -42,6 +46,158 @@ impl SettingsView {
             let settings = cx.settings.clone();
             cx.run(|store| store.save_settings(&settings));
         }
+
+        ui.add_space(12.0);
+        self.backup_section(ui, cx);
+        self.import_modal(ui, cx);
+    }
+
+    fn backup_section(&mut self, ui: &mut egui::Ui, cx: &mut Cx<'_>) {
+        ui.label(egui::RichText::new("Backup").strong());
+        ui.label(
+            egui::RichText::new(
+                "Save all your habits, goals and settings to a file, or restore them from one.",
+            )
+            .weak(),
+        );
+        ui.horizontal(|ui| {
+            if ui.button("Export…").clicked() {
+                export(cx);
+            }
+            if ui.button("Import…").clicked() {
+                self.pending_import = pick_backup(cx);
+            }
+        });
+    }
+
+    fn import_modal(&mut self, ui: &mut egui::Ui, cx: &mut Cx<'_>) {
+        let Some(backup) = &self.pending_import else {
+            return;
+        };
+
+        let modal = egui::Modal::new(egui::Id::unique("confirm_import")).show(ui.ctx(), |ui| {
+            ui.set_width(380.0);
+            ui.heading("Replace all your data?");
+            ui.add_space(6.0);
+            ui.label(backup_description(backup));
+            ui.label(
+                "Your current habits, goals, history and settings will be replaced. \
+                 This can't be undone, so export a backup first if you might want them back.",
+            );
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                let replace = egui::Button::new(
+                    egui::RichText::new("Replace my data").color(egui::Color32::WHITE),
+                )
+                .fill(ui.visuals().error_fg_color);
+                if ui.add(replace).clicked() {
+                    Some(true)
+                } else if ui.button("Cancel").clicked() {
+                    Some(false)
+                } else {
+                    None
+                }
+            })
+            .inner
+        });
+
+        let decision = if modal.should_close() {
+            Some(false)
+        } else {
+            modal.inner
+        };
+        let Some(replace) = decision else {
+            return;
+        };
+        if replace {
+            match cx.store.import_backup(backup) {
+                Ok(summary) => {
+                    // The backup brought its own settings: show and apply them.
+                    if let Some(settings) = cx.load(|store| store.settings()) {
+                        ui.ctx().set_theme(egui_theme(settings.theme));
+                        *cx.settings = settings;
+                    }
+                    *cx.notice = Some(import_message(&summary));
+                }
+                Err(error) => *cx.notice = Some(format!("Nothing was imported: {error}")),
+            }
+        }
+        self.pending_import = None;
+    }
+}
+
+/// Asks where to save, then writes the backup there.
+fn export(cx: &mut Cx<'_>) {
+    let Some(backup) = cx.load(|store| store.export_backup()) else {
+        return;
+    };
+    let Some(path) = rfd::FileDialog::new()
+        .set_title("Export a backup")
+        .set_file_name(default_file_name(cx.today))
+        .add_filter("G.R.A.P. backup", &["json"])
+        .save_file()
+    else {
+        return; // cancelled
+    };
+    *cx.notice = Some(match std::fs::write(&path, backup.to_json()) {
+        Ok(()) => format!("Backup saved to {}", path.display()),
+        Err(error) => format!("Could not save the backup: {error}"),
+    });
+}
+
+/// Asks for a backup file and reads it. Problems are reported and give `None`.
+fn pick_backup(cx: &mut Cx<'_>) -> Option<Backup> {
+    let path = rfd::FileDialog::new()
+        .set_title("Import a backup")
+        .add_filter("G.R.A.P. backup", &["json"])
+        .pick_file()?;
+    let read = std::fs::read_to_string(&path)
+        .map_err(|error| format!("Could not read {}: {error}", path.display()))
+        .and_then(|json| Backup::from_json(&json).map_err(|error| error.to_string()));
+    match read {
+        Ok(backup) => Some(backup),
+        Err(message) => {
+            *cx.notice = Some(message);
+            None
+        }
+    }
+}
+
+/// "grap-backup-2026-12-11.json".
+fn default_file_name(today: NaiveDate) -> String {
+    format!("grap-backup-{}.json", today.format("%Y-%m-%d"))
+}
+
+/// What the picked backup holds, so the user knows what they're importing.
+fn backup_description(backup: &Backup) -> String {
+    let check_ins: usize = backup.habits.iter().map(|h| h.check_ins.len()).sum();
+    format!(
+        "This backup from {} has {} and {}, with {}.",
+        backup.exported_at.format("%-d %B %Y"),
+        count(backup.habits.len(), "habit"),
+        count(backup.goals.len(), "goal"),
+        count(check_ins, "check-in"),
+    )
+}
+
+fn import_message(summary: &ImportSummary) -> String {
+    format!(
+        "Imported {}, {}, {} and {}.",
+        count(summary.habits, "habit"),
+        count(summary.check_ins, "check-in"),
+        count(summary.goals, "goal"),
+        count(summary.entries, "progress entry"),
+    )
+}
+
+/// "1 habit", "3 habits", "2 progress entries".
+fn count(n: usize, singular: &str) -> String {
+    if n == 1 {
+        format!("1 {singular}")
+    } else if let Some(stem) = singular.strip_suffix('y') {
+        format!("{n} {stem}ies")
+    } else {
+        format!("{n} {singular}s")
     }
 }
 
@@ -51,5 +207,50 @@ pub fn egui_theme(theme: Theme) -> egui::ThemePreference {
         Theme::System => egui::ThemePreference::System,
         Theme::Light => egui::ThemePreference::Light,
         Theme::Dark => egui::ThemePreference::Dark,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn counts_read_naturally() {
+        assert_eq!(count(1, "habit"), "1 habit");
+        assert_eq!(count(0, "goal"), "0 goals");
+        assert_eq!(count(3, "progress entry"), "3 progress entries");
+        assert_eq!(count(2, "check-in"), "2 check-ins");
+    }
+
+    #[test]
+    fn file_name_carries_the_date() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 11).unwrap();
+        assert_eq!(default_file_name(today), "grap-backup-2026-12-11.json");
+    }
+
+    #[test]
+    fn import_message_lists_everything() {
+        let summary = ImportSummary {
+            habits: 2,
+            check_ins: 1,
+            goals: 1,
+            entries: 0,
+        };
+        assert_eq!(
+            import_message(&summary),
+            "Imported 2 habits, 1 check-in, 1 goal and 0 progress entries."
+        );
+    }
+
+    #[test]
+    fn description_summarizes_the_file() {
+        let json = r#"{"format": "grap-backup", "version": 1, "exported_at": "2026-12-11T10:00:00Z",
+            "habits": [{"name": "Read", "schedule": {"kind": "daily"}, "start_date": "2026-12-01",
+                        "created_at": "2026-12-01T09:00:00Z", "check_ins": ["2026-12-02", "2026-12-03"]}]}"#;
+        let backup = Backup::from_json(json).unwrap();
+        assert_eq!(
+            backup_description(&backup),
+            "This backup from 11 December 2026 has 1 habit and 0 goals, with 2 check-ins."
+        );
     }
 }
