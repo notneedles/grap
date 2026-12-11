@@ -1,6 +1,5 @@
 //! The Habits screen: create, edit, archive and delete habits.
 
-use chrono::NaiveTime;
 use eframe::egui;
 use grap_core::{Habit, HabitDraft, HabitId, HabitList};
 
@@ -8,11 +7,8 @@ use super::Cx;
 use crate::icons::Icon;
 use crate::widgets::{
     card, confirm_delete, date_picker, dialog_buttons, icon_button, matches_search, no_match,
-    primary_button, schedule_editor, stats_summary, time_picker,
+    primary_button, schedule_editor, stats_summary,
 };
-
-/// The time a new reminder starts at.
-const DEFAULT_REMINDER: NaiveTime = NaiveTime::from_hms_opt(20, 0, 0).expect("a valid time");
 
 #[derive(Default)]
 pub struct HabitsView {
@@ -126,9 +122,6 @@ impl HabitsView {
                     if habit.start_date > cx.today {
                         details.push_str(&format!(", from {}", habit.start_date.format("%-d %b")));
                     }
-                    if let Some(time) = habit.reminder {
-                        details.push_str(&format!(" · reminder at {}", time.format("%H:%M")));
-                    }
                     // With a list picked, every habit shown is in it.
                     if cx.list.is_none()
                         && let Some(name) = list_name(lists, habit)
@@ -231,22 +224,6 @@ impl HabitsView {
             crate::widgets::field_label(ui, "Starts on");
             date_picker(ui, "habit_start", &mut editor.draft.start_date);
 
-            ui.add_space(6.0);
-            let mut remind = editor.draft.reminder.is_some();
-            if ui
-                .checkbox(&mut remind, "Remind me")
-                .on_hover_text("A desktop notification on days it's due, while G.R.A.P. is open")
-                .changed()
-            {
-                editor.draft.reminder = remind.then_some(DEFAULT_REMINDER);
-            }
-            if let Some(time) = &mut editor.draft.reminder {
-                ui.horizontal(|ui| {
-                    ui.label("at");
-                    time_picker(ui, time);
-                });
-            }
-
             if let Some(error) = &editor.error {
                 ui.add_space(6.0);
                 ui.colored_label(ui.visuals().error_fg_color, error);
@@ -335,7 +312,6 @@ mod tests {
             description: String::new(),
             schedule: Schedule::Daily,
             start_date: NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
-            reminder: None,
             list: Some(ListId(7)),
             created_at: Utc::now(),
             archived: false,

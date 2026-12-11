@@ -10,7 +10,6 @@ Your data stays on your computer: there is no account and no server. Everything 
 - A daily view to check off what you did today
 - Goals with measurable progress
 - Streaks, history and charts to see how you're doing
-- Reminders as desktop notifications
 - Light and dark themes, and backups you can export and import
 
 ## Roadmap
@@ -33,7 +32,6 @@ Your data stays on your computer: there is no account and no server. Everything 
 - [x] Progress charts
 
 ### **Phase 3: Quality of life**
-- [x] Reminders with desktop notifications (while the app is open)
 - [x] Search habits and goals from the sidebar
 - [x] Lists to group habits in the sidebar
 - [x] Settings: light/dark theme, first day of the week
@@ -55,8 +53,6 @@ The builds are not code-signed yet:
 - **Windows:** SmartScreen may warn about an unknown app. Choose **More info → Run anyway**.
 - **macOS:** Gatekeeper blocks apps downloaded from the internet. Right-click `grap` and choose **Open**, or run `xattr -d com.apple.quarantine grap` in the unpacked folder.
 - **Linux:** you need the usual GTK, Wayland and X11 libraries, which most desktops already have.
-
-Reminders only fire while the app is open.
 
 ## Building
 You need a recent stable [Rust toolchain](https://rustup.rs/).

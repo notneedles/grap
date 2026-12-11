@@ -15,6 +15,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/003_settings.sql"),
     include_str!("migrations/004_reminders.sql"),
     include_str!("migrations/005_lists.sql"),
+    include_str!("migrations/006_no_reminders.sql"),
 ];
 
 /// A handle to the local database.
@@ -105,6 +106,33 @@ mod tests {
             .unwrap();
         assert_eq!(rows, 1);
         assert_eq!(store.schema_version().unwrap(), 2);
+    }
+
+    #[test]
+    fn a_database_from_0_1_1_keeps_its_habits() {
+        // 0.1.1 stopped at migration 5 and habits could have a reminder.
+        let mut store = Store {
+            conn: Connection::open_in_memory().unwrap(),
+        };
+        store.migrate(&MIGRATIONS[..5]).unwrap();
+        store
+            .conn
+            .execute(
+                "INSERT INTO habits (name, description, schedule, start_date, created_at, reminder)
+                 VALUES ('Read', '', '{\"kind\":\"daily\"}', '2026-12-01', '2026-12-01T08:00:00Z', '20:30:00')",
+                [],
+            )
+            .unwrap();
+        let schedule: String = store
+            .conn
+            .query_row("SELECT schedule FROM habits", [], |r| r.get(0))
+            .unwrap();
+        assert!(serde_json::from_str::<crate::Schedule>(&schedule).is_ok());
+
+        store.migrate(MIGRATIONS).unwrap();
+        let habits = store.habits(true).unwrap();
+        assert_eq!(habits.len(), 1);
+        assert_eq!(habits[0].name, "Read");
     }
 
     #[test]

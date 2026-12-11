@@ -18,7 +18,6 @@ directories.workspace = true
 egui_extras.workspace = true
 egui_plot.workspace = true
 fontique.workspace = true
-notify-rust.workspace = true
 rfd.workspace = true
 jiff.workspace = true
 lucide-icons.workspace = true
