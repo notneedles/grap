@@ -11,6 +11,8 @@ repository = "https://github.com/notneedles/grap"
 [workspace.dependencies]
 grap-core = { path = "crates/grap-core" }
 eframe = "0.38"
+egui_extras = { version = "0.38", features = ["datepicker"] }
+jiff = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
 directories = "6"
 rusqlite = { version = "0.44", features = ["bundled", "chrono"] }
